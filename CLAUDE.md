@@ -182,14 +182,14 @@ A página usa `<body class="auth-pending">` (com `visibility: hidden`) e remove 
 - [x] `supabase/subtopicos.sql` executado (assuntos/subtópicos do Painel de Estudos): tabela `subtopicos` e colunas `sessoes.assuntos` e `erros.subtopico_id` conferidas em 10/11/2026.
 - [x] `supabase/acompanhamento.sql` executado (Acompanhamento de Obra): tabelas `obras` e `obra_etapas` conferidas em 08/11/2026.
 - [x] `supabase/financeiro.sql` executado (Financeiro): tabela `recebimentos` conferida em 08/11/2026.
-- [ ] `supabase/agenda.sql` executado (Google Agenda).
-- [ ] Colunas `prazos.mensagem`, `prazos.para_nome` e `prazos.para_telefone` criadas (3 `alter table` no fim do `obras.sql`).
-- [ ] Coluna `topicos.origem` criada (`alter table public.topicos add column if not exists origem text;`, no fim do `estudos-plano.sql`).
-- [ ] Coluna `processos.mensal` criada (`alter table public.processos add column if not exists mensal boolean not null default false;`, também no fim do `obras.sql`).
-- [ ] Coluna `subtopicos.pai` criada (`alter table public.subtopicos add column if not exists pai text;`, no fim do `subtopicos.sql`): subassuntos.
-- [ ] `supabase/cadernos.sql` executado (Cadernos do TEC; sem ele, os registros ficam no navegador e sobem depois).
-- [ ] `supabase/organiza.sql` executado (Metas do Organiza; sem ele, as metas ficam no navegador e sobem depois).
-- [ ] `supabase/sincronia.sql` executado de novo (16/11/2026: acrescentou a tabela `cronometros`; a tinta e o `resumo_partes` já estavam).
+- [x] `supabase/agenda.sql` executado (Google Agenda). Conferido no banco em 30/12/2026.
+- [x] Colunas `prazos.mensagem`, `prazos.para_nome` e `prazos.para_telefone` criadas (3 `alter table` no fim do `obras.sql`). Conferido no banco em 30/12/2026.
+- [x] Coluna `topicos.origem` criada (`alter table public.topicos add column if not exists origem text;`, no fim do `estudos-plano.sql`). Conferido no banco em 30/12/2026.
+- [x] Coluna `processos.mensal` criada (`alter table public.processos add column if not exists mensal boolean not null default false;`, também no fim do `obras.sql`). Conferido no banco em 30/12/2026.
+- [x] Coluna `subtopicos.pai` criada (`alter table public.subtopicos add column if not exists pai text;`, no fim do `subtopicos.sql`): subassuntos. Conferido no banco em 30/12/2026.
+- [x] `supabase/cadernos.sql` executado (Cadernos do TEC; sem ele, os registros ficam no navegador e sobem depois). Conferido no banco em 30/12/2026.
+- [x] `supabase/organiza.sql` executado (Metas do Organiza; sem ele, as metas ficam no navegador e sobem depois). Conferido no banco em 30/12/2026.
+- [x] `supabase/sincronia.sql` executado de novo (16/11/2026: acrescentou a tabela `cronometros`; a tinta e o `resumo_partes` já estavam). Conferido no banco em 30/12/2026.
 
 **Plano semanal no Painel de Estudos (branch `feat/plano-semanal`, ainda não publicada).** Inspirado na Guruja:
 - *Planejamento Semanal* (seção `metas`): um planejamento só, com tópicos novos e revisões juntos em cada dia. Horas/semana, dias de estudo, peso e nível por disciplina; rodízio ponderado (a disciplina da vez é a que recebeu menos tempo em relação a peso × (4 − nível)); tempo do tópico pelo nível: 120/90/60 min.
