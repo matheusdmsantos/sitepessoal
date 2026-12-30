@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         OrganizaQuest – Gravar erro no meu painel
 // @namespace    matheusmirandaeng.com.br
-// @version      1.0.0
-// @description  Errou uma questão no OrganizaQuest (ou no Flux)? Um clique grava enunciado, alternativas, gabarito e sua resposta no Caderno de Erros.
+// @version      1.1.0
+// @description  Errou uma questão no OrganizaQuest, no Flux ou no TEC Concursos? Um clique grava enunciado, alternativas, gabarito e sua resposta no Caderno de Erros.
 // @match        https://www.organizaquest.com.br/*
 // @match        https://organizaquest.com.br/*
 // @match        https://www.organizaflux.com.br/*
 // @match        https://organizaflux.com.br/*
+// @match        https://www.tecconcursos.com.br/*
 // @match        https://matheusmirandaeng.com.br/estudos*
 // @match        https://*.matheusmirandaeng.pages.dev/estudos*
 // @grant        GM_getValue
@@ -14,6 +15,7 @@
 // @grant        GM_deleteValue
 // @grant        GM_listValues
 // @grant        GM_addValueChangeListener
+// @grant        GM_registerMenuCommand
 // @grant        unsafeWindow
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/matheusdmsantos/sitepessoal/main/ferramentas/organizaquest/salvar-erro.user.js
@@ -29,7 +31,10 @@
  * fechado, nada se perde: entra quando ele for aberto.
  *
  * A tela do Quest e a do Flux têm a mesma estrutura: cada alternativa é um <button> com um
- * <span data-discarded>, depois o círculo (letra, ✓ ou ✕) e o texto. Se o site mudar, ajuste lerQuestao().
+ * <span data-discarded>, depois o círculo (letra, ✓ ou ✕) e o texto. Se o site mudar, ajuste resumoDe().
+ *
+ * No TEC, a leitura parte do texto "Você selecionou: X, alternativa incorreta" (lerTec()). Gabarito que não
+ * aparece na tela é perguntado no popup. Menu do Tampermonkey > "Copiar diagnóstico" copia o esqueleto da tela.
  */
 (function () {
   'use strict';
@@ -45,7 +50,7 @@
     let pronto = false;
     const entregar = () => {
       if (!pronto) return;
-      naFila().forEach(k => { const item = GM_getValue(k); if (item) pagina.postMessage({ tipo: 'organiza-erro', item: JSON.parse(JSON.stringify(item)) }, location.origin); });
+      naFila().forEach(k => { const item = GM_getValue(k); if (item) pagina.postMessage({ tipo: item.origem === 'tec' ? 'erro-externo' : 'organiza-erro', item: JSON.parse(JSON.stringify(item)) }, location.origin); });
     };
     window.addEventListener('message', ev => {
       if (ev.origin !== location.origin || !ev.data) return;
@@ -60,8 +65,9 @@
     pagina.postMessage({ tipo: 'organiza-erro-oi' }, location.origin);
   }
 
-  /* ================= No OrganizaQuest / Flux ================= */
+  /* ================= No OrganizaQuest / Flux / TEC ================= */
   function questoes() {
+    const NO_TEC = /(^|\.)tecconcursos\.com\.br$/.test(location.hostname) || !!pagina.__testeTec;
     const MOTIVOS = [['conteudo', '📖 Não sabia'], ['esqueci', '🧠 Esqueci'], ['leitura', '👀 Li errado'],
       ['pegadinha', '⚖️ Pegadinha'], ['pressa', '⏱ Pressa/chute'], ['gabarito', '❓ Gabarito discutível']];
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -108,6 +114,110 @@
         ops, enunciado, passagem };
     }
 
+    /* ---------- TEC Concursos ---------- */
+    const visivel = el => !!(el && el.getClientRects().length);
+    const VALOR = '\\s*:?\\s*(?:a\\s+|é\\s+)?(?:letra|alternativa|op[cç][aã]o)?\\s*[:"“]?\\s*(certo|errado|[a-e])(?![\\wÀ-ú])';
+    const RESULTADO = new RegExp('voc[êe]\\s+(?:selecionou|marcou|respondeu)' + VALOR, 'i');
+    const GABARITO = new RegExp('(?:gabarito(?:\\s+oficial)?|(?:resposta|alternativa|op[cç][aã]o)\\s+(?:correta|certa))' + VALOR, 'i');
+    const ENUNCIADO = '[class*="questao-enunciado"]';
+
+    // Menor elemento visível com "Você selecionou: X …"
+    function resultadosTec() {
+      const nos = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), els = [];
+      for (let n; (n = nos.nextNode());) {
+        if (!/voc[êe]\s+(selecionou|marcou|respondeu)/i.test(n.data)) continue;
+        let el = n.parentElement;
+        for (let i = 0; i < 3 && el && !(RESULTADO.test(texto(el)) && /incorret|corret|errou|acertou/i.test(texto(el))); i++) el = el.parentElement;
+        const t = el ? texto(el) : '';
+        if (el && el !== document.body && visivel(el) && t.length < 400 && RESULTADO.test(t) && /incorret|errou/i.test(t)) els.push(el);
+      }
+      return els;
+    }
+
+    function lerTec() {
+      // Com várias questões na página, vale a mais perto do meio da tela
+      const meio = innerHeight / 2, dist = el => { const b = el.getBoundingClientRect(); return Math.abs((b.top + b.bottom) / 2 - meio); };
+      const res = resultadosTec().sort((a, b) => dist(a) - dist(b))[0];
+      if (!res) return null;
+      let raiz = res;
+      // Resultado dentro do próprio enunciado: parte do bloco de fora
+      for (let e; (e = raiz.closest(ENUNCIADO));) raiz = e.parentElement;
+      while (raiz.parentElement && raiz !== document.body && !raiz.querySelector(ENUNCIADO)) raiz = raiz.parentElement;
+      // Só os blocos de fora: o enunciado e, se vierem separadas, as alternativas (nunca os comentários)
+      const blocos = [...raiz.querySelectorAll(ENUNCIADO)].filter(el => visivel(el) && !el.parentElement.closest(ENUNCIADO) && !el.closest('[class*="comentario"]'));
+      const enunciado = blocos.find(b => texto(b).length > 10) || null;
+      const tudo = blocos.map(texto).join(' ');
+      const t = texto(res);
+      const curto = v => (/^certo$/i.test(v) ? 'C' : /^errado$/i.test(v) ? 'E' : v.toUpperCase());
+      const marcou = RESULTADO.exec(t)[1];
+      const opcoes = [...raiz.querySelectorAll('[class*="alternativa"], label, li')].filter(visivel).map(texto);
+      const ce = /^(certo|errado)$/i.test(marcou) || (/^[ce]$/i.test(marcou) && opcoes.some(o => /^(\W*c\W+)?certo$/i.test(o)) && opcoes.some(o => /^(\W*e\W+)?errado$/i.test(o)));
+      const resposta = curto(marcou);
+      // Gabarito só na linha do resultado ou logo ao lado: o comentário do professor pode trazer outro
+      const vizinho = res.parentElement && texto(res.parentElement).length < 500 ? texto(res.parentElement) : '';
+      const g = GABARITO.exec(t.replace(RESULTADO, ' ')) || GABARITO.exec(vizinho.replace(RESULTADO, ' '));
+      let gabarito = g ? curto(g[1]) : null;
+      if (ce) gabarito = resposta === 'C' ? 'E' : 'C';     // errou: só sobra a outra
+      else if (gabarito === resposta) gabarito = null;
+      // Número: link da questão ou "#1234567", subindo a partir da questão
+      let codigo = (location.pathname.match(/^\/questoes\/(\d{3,})/) || [])[1] || '';
+      let topo = raiz;
+      for (let c = raiz; !codigo && c; c = c.parentElement) {
+        const a = [...c.querySelectorAll('a[href*="/questoes/"]')].map(x => (x.getAttribute('href').match(/\/questoes\/(\d{3,})/) || [])[1]).find(Boolean);
+        codigo = a || (texto(c).match(/#\s?(\d{5,})/) || [])[1] || '';
+        topo = c;
+      }
+      const campo = nome => {
+        for (let c = raiz; c; c = c.parentElement) {
+          const el = [...c.querySelectorAll(`[class*="${nome}"]`)].find(x => visivel(x) && !x.closest(ENUNCIADO) && texto(x).length > 2 && texto(x).length < 200);
+          if (el) return texto(el.querySelector('a') || el).replace(/^(mat[ée]ria|assunto)\s*:?\s*/i, '');
+          if (c === topo) break;
+        }
+        return '';
+      };
+      return { tec: true, codigo, disciplina: campo('materia'), assunto: campo('assunto'), tipo: ce ? 'ce' : 'me', gabarito, resposta,
+        enunciado, blocos, res, chave: `${codigo}|${tudo.slice(0, 80)}`, raiz };
+    }
+
+    async function montarTec(q) {
+      let html = '';
+      for (const b of q.blocos) {
+        const c = b.cloneNode(true);
+        const orig = [...b.querySelectorAll('*')], copia = [...c.querySelectorAll('*')];
+        const tirar = [];
+        orig.forEach((el, i) => {
+          const t = texto(el);
+          if (el === q.res || /^(script|style|input|select|textarea)$/i.test(el.tagName) || /(^|\s)(ng-hide)(\s|$)/.test(el.className) ||
+            (t.length < 400 && (RESULTADO.test(t) || /^gabarito\s*:/i.test(t)))) tirar.push(copia[i]);
+        });
+        tirar.forEach(x => x.remove());
+        // Letra e texto da alternativa na mesma linha
+        c.querySelectorAll('li').forEach(li => { const d = document.createElement('div'); d.append(...li.childNodes); li.replaceWith(d); });
+        html += `<div>${await htmlDe(c)}</div>`;
+      }
+      return html;
+    }
+
+    // Esqueleto da tela (marcas, classes e o começo de cada texto) para ajustar a leitura
+    function diagnostico() {
+      const linhas = [`TEC ${location.pathname.replace(/\d{4,}/g, 'N')} v1.1.0`];
+      const q = lerTec();
+      const base = (q && q.raiz) || document.querySelector(ENUNCIADO)?.parentElement?.parentElement || document.body;
+      const andar = (el, n) => {
+        if (linhas.length > 350 || /^(SCRIPT|STYLE|SVG|NAV|HEADER|FOOTER|IFRAME)$/i.test(el.tagName) || el === host) return;
+        const proprio = [...el.childNodes].filter(x => x.nodeType === 3).map(x => x.data).join(' ').replace(/\s+/g, ' ').trim();
+        linhas.push(`${' '.repeat(Math.min(n, 20))}${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.trim().replace(/\s+/g, '.') : ''}${visivel(el) ? '' : ' (oculto)'}${proprio ? ' "' + proprio.slice(0, 50).replace(/\S+@\S+/g, '…') + '"' : ''}`);
+        [...el.children].forEach(x => andar(x, n + 1));
+      };
+      andar(base, 0);
+      return linhas.join('\n').slice(0, 25000);
+    }
+    async function copiarDiagnostico() {
+      const t = diagnostico();
+      try { await navigator.clipboard.writeText(t); alert('Diagnóstico copiado. Cole na conversa com o Claude.'); }
+      catch { prompt('Copie este texto (Ctrl+C):', t); }
+    }
+
     // Imagem embutida (os links do site podem vencer); sem permissão para ler, fica o link
     async function embutir(src) {
       try {
@@ -138,6 +248,7 @@
     }
 
     async function montar(q) {
+      if (q.tec) return montarTec(q);
       const passagem = q.passagem && q.passagem.lastElementChild && q.passagem.lastElementChild.lastElementChild;
       let html = passagem ? `<div><b>Texto associado</b></div><div>${await htmlDe(passagem)}</div><hr>` : '';
       html += `<div>${await htmlDe(q.enunciado)}</div>`;
@@ -181,6 +292,7 @@
     let erro = '';
     const fechadas = new Set();
     const gravadas = () => GM_getValue('gravadas', {});
+    const idGravada = q => (q.tec ? 'tec:' : '') + q.codigo;   // os números dos dois sites podem coincidir
     const hojeBR = () => new Date().toLocaleDateString('pt-BR');
 
     function enviar() {
@@ -190,11 +302,21 @@
     }
 
     function desenhar(q) {
-      const antes = gravadas()[q.codigo];
+      const antes = gravadas()[idGravada(q)];
       const cab = `<div class="topo"><div><b>${item ? '<span class="ok">✓ Erro gravado</span>' : '❌ Você errou esta'}</b>
         <small>${esc([q.disciplina, q.assunto].filter(Boolean).join(' › ') || q.codigo)}</small>
         <small>Gabarito ${esc(q.gabarito || '?')} · você marcou ${esc(q.resposta || '?')}</small></div>
         <button class="x" data-a="fechar" aria-label="Fechar">✕</button></div>`;
+      if (!item && q.tec && !q.enunciado) {
+        cx.innerHTML = `${cab}<small class="ruim" role="alert">Não consegui ler o enunciado desta tela.</small><div class="ops"><button data-a="diag">Copiar diagnóstico</button></div>`;
+        return;
+      }
+      if (!item && q.tec && !q.gabarito) {
+        cx.innerHTML = `${cab}<small>Qual é o gabarito?</small>${antes ? `<small>Já gravada em ${esc(antes)}.</small>` : ''}
+          <div class="ops" role="group" aria-label="Gabarito">${'ABCDE'.split('').filter(l => l !== q.resposta).map(l => `<button data-g="${l}">${l}</button>`).join('')}</div>
+          <small>Escolher a letra já grava o erro.</small>`;
+        return;
+      }
       if (!item) {
         cx.innerHTML = `${cab}${erro ? `<small class="ruim" role="alert">${esc(erro)}</small>` : ''}${antes ? `<small>Já gravada em ${esc(antes)}.</small>` : ''}
           <button class="gravar" data-a="gravar">${antes ? 'Gravar que errei de novo' : 'Gravar erro'}</button>`;
@@ -212,20 +334,20 @@
     }
 
     async function gravar(bt) {
-      const alvo = cartaoErrado();
-      const q = alvo && resumoDe(alvo);
+      const q = lerAtual();
+      if (q && bt.dataset.g) q.gabarito = bt.dataset.g;
       if (!q || !q.gabarito || !q.enunciado) { erro = 'Não consegui ler esta questão. O site pode ter mudado.'; if (q) desenhar(q); return; }
       bt.disabled = true;
       bt.textContent = 'Gravando…';
       const chave = atual;
       const enunciado = await montar(q);
       const novo = { id: 'err_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9), rev: 0, em: new Date().toISOString(),
-        codigo: q.codigo, disciplina: q.disciplina, assunto: q.assunto, tipo: q.tipo, gabarito: q.gabarito, resposta: q.resposta, enunciado, motivo: null, regra: '' };
+        codigo: q.codigo, disciplina: q.disciplina, assunto: q.assunto, tipo: q.tipo, gabarito: q.gabarito, resposta: q.resposta, enunciado, motivo: null, regra: '', ...(q.tec ? { origem: 'tec' } : {}) };
       const trocou = chave !== atual;   // passou para outra questão enquanto lia: grava assim mesmo
       const mostrada = item;
       item = novo;
       enviar();
-      if (q.codigo) GM_setValue('gravadas', { ...gravadas(), [q.codigo]: hojeBR() });
+      if (q.codigo) GM_setValue('gravadas', { ...gravadas(), [idGravada(q)]: hojeBR() });
       if (trocou) { item = mostrada; return; }
       erro = '';
       desenhar(q);
@@ -236,7 +358,8 @@
       const b = ev.target.closest('button');
       if (!b) return;
       if (b.dataset.a === 'fechar') { salvarRegra(); fechadas.add(atual); host.style.display = 'none'; }
-      else if (b.dataset.a === 'gravar') gravar(b);
+      else if (b.dataset.a === 'gravar' || b.dataset.g) gravar(b);
+      else if (b.dataset.a === 'diag') copiarDiagnostico();
       else if (b.dataset.m && item) {
         item.motivo = item.motivo === b.dataset.m ? null : b.dataset.m;
         cx.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.m === item.motivo)));
@@ -253,16 +376,24 @@
     window.addEventListener('pagehide', salvarRegra);
 
     // O site troca de questão sem recarregar a página: observa e mostra o popup só na questão errada
-    function conferir() {
+    function lerAtual() {
+      if (NO_TEC) return lerTec();
       const alvo = cartaoErrado();
-      const q = alvo && resumoDe(alvo);
-      const chave = q ? `${q.codigo}|${texto(q.enunciado).slice(0, 80)}` : null;
+      return alvo && resumoDe(alvo);
+    }
+    function conferir() {
+      const q = lerAtual();
+      const chave = q ? q.chave || `${q.codigo}|${texto(q.enunciado).slice(0, 80)}` : null;
       if (chave !== atual) { salvarRegra(); atual = chave; item = null; erro = ''; if (q) { fechadas.delete(chave); desenhar(q); } }
       host.style.display = q && !fechadas.has(chave) ? 'block' : 'none';
     }
     let espera = null;
     new MutationObserver(() => { if (!espera) espera = setTimeout(() => { espera = null; conferir(); }, 250); })
-      .observe(document.body, { childList: true, subtree: true });
+      .observe(document.body, { childList: true, subtree: true, ...(NO_TEC ? { characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] } : {}) });
+    if (NO_TEC) {
+      addEventListener('scroll', () => { if (!espera) espera = setTimeout(() => { espera = null; conferir(); }, 250); }, { passive: true, capture: true });
+      GM_registerMenuCommand('Copiar diagnóstico da questão (TEC)', copiarDiagnostico);
+    }
     conferir();
   }
 })();

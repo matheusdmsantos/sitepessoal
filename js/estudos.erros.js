@@ -1145,6 +1145,7 @@
 
   async function receber(it) {
     if (!it || !/^err_[a-z0-9]{8,40}$/.test(it.id)) return false;
+    const doTec = it.origem === 'tec';   // no banco, origem vazia = TEC
     const tipo = it.tipo === 'ce' ? 'ce' : 'me';
     const opcao = v => (OPCOES[tipo].some(o => o[0] === v) ? v : null);
     const gabarito = opcao(it.gabarito), codigo = txt(it.codigo, 40), h = hoje();
@@ -1154,13 +1155,13 @@
     const nome = [txt(it.disciplina, 200), txt(it.assunto, 300)].filter(Boolean).join(' - ');
     const e0 = editalAtual();
     let er = erros.find(x => x.id === it.id) ||
-      (codigo && erros.find(x => x.origem === 'organizaquest' && x.tec_id === codigo && x.edital_id === (e0 ? e0.id : null)));
+      (codigo && erros.find(x => (doTec ? !x.origem || x.origem === 'tec' : x.origem === 'organizaquest') && x.tec_id === codigo && x.edital_id === (e0 ? e0.id : null)));
     const novoErro = !er;
     const antes = er ? { ...er } : null;
     if (novoErro) {
       er = { id: it.id, etapa: 0, proxima: somarDias(h, INTERVALOS[0]), revisoes: 0, acertos: 0, ultima_revisao: null, dominado_em: null,
-        criado_em: quando.toISOString(), tec_id: codigo || null, link: null, tipo, gabarito, resposta: opcao(it.resposta), motivo: null, regra: null,
-        enunciado: sanitizar(it.enunciado), comentario: null, origem: 'organizaquest', atividade_id: null,
+        criado_em: quando.toISOString(), tec_id: codigo || null, link: doTec && /^\d{3,12}$/.test(codigo) ? `https://www.tecconcursos.com.br/questoes/${codigo}` : null, tipo, gabarito, resposta: opcao(it.resposta), motivo: null, regra: null,
+        enunciado: sanitizar(it.enunciado), comentario: null, origem: doTec ? null : 'organizaquest', atividade_id: null,
         disciplina_nome: txt(it.disciplina, 200) || null, topico_nome: txt(it.assunto, 300) || null };
       aplicarDestino(er, destinoDe(nome));
       if (modoMotor()) er.confianca = null;
@@ -1181,7 +1182,7 @@
     }
     if (nome) try { localStorage.setItem(NOMES_ORIGEM, JSON.stringify({ ...lerNomes(), [er.id]: nome })); } catch { /* só conveniência */ }
     renderTudo();
-    if (novoErro) toast(`Erro do OrganizaQuest gravado: ${nomeSub(er) || nomeTopico(er) || nomeDisc(er)}.`);
+    if (novoErro) toast(`Erro do ${doTec ? 'TEC' : 'OrganizaQuest'} gravado: ${nomeSub(er) || nomeTopico(er) || nomeDisc(er)}.`);
     return true;
   }
 
@@ -1190,7 +1191,8 @@
   window.addEventListener('message', ev => {
     if (ev.source !== window || ev.origin !== location.origin || !ev.data) return;
     if (ev.data.tipo === 'organiza-erro-oi') avisarPronto();
-    if (ev.data.tipo === 'organiza-erro') {
+    // 'erro-externo' = outros sites (TEC). Tipo próprio: um painel antigo ignora, e a questão espera na fila
+    if (ev.data.tipo === 'organiza-erro' || ev.data.tipo === 'erro-externo') {
       const it = ev.data.item;
       entrega = entrega.then(() => receber(it)).then(ok => { if (ok) window.postMessage({ tipo: 'organiza-erro-ok', id: it.id, rev: it.rev }, location.origin); })
         .catch(e => console.error('Erro do OrganizaQuest não gravado:', e));
