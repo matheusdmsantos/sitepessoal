@@ -3081,3 +3081,35 @@ html.est-desenho-aberto, html.est-desenho-aberto body { overflow: hidden; oversc
 .est-plano-item-subs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
 .est-plano-item-sub { font-size: 0.8rem; color: var(--est-silver); }
 .est-plano-item-sub.sem { font-style: italic; color: var(--est-accent); }
+
+/* Metas do Organiza (js/estudos.organiza.js) */
+.est-org-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.est-org-barra { height: 8px; margin: 10px 0 14px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
+.est-org-barra > span { display: block; height: 100%; background: var(--est-blue); border-radius: 4px; }
+.est-org-lista { list-style: none; margin: 0; padding: 0; }
+.est-org-ativ { padding: 12px 0; border-top: 1px dashed var(--est-border); }
+.est-org-ativ.feita .est-org-nome strong { color: var(--est-green); }
+.est-org-cab { display: flex; align-items: flex-start; gap: 10px; color: var(--est-silver-bright); font-size: 0.9rem; }
+.est-org-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.est-org-nome small { display: block; margin-top: 2px; font-size: 0.76rem; color: var(--est-accent); }
+.est-org-nome small.est-org-falta { color: var(--est-silver); }
+.est-org-prio { flex-shrink: 0; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--est-border); font-size: 0.76rem; font-weight: 700; color: var(--est-accent); }
+.est-org-prio.pA { background: var(--est-blue); border-color: var(--est-blue); color: #10131f; }
+.est-org-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 34px; }
+.page-estudos .est-org-link { padding: 0; color: var(--est-blue); font-size: inherit; text-decoration: underline; cursor: pointer; }
+.est-org-det { margin: 8px 0 0 34px; font-size: 0.82rem; color: var(--est-silver); }
+.est-plano-card > .est-org-det { margin-left: 0; padding: 6px 0; }
+.est-org-det summary { cursor: pointer; }
+.est-org-det ul:not(.est-org-lista) { margin: 6px 0 0; padding-left: 18px; }
+.est-org-folga { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-color: var(--est-green); color: var(--est-silver-bright); font-size: 0.88rem; }
+.est-org-folga p { flex: 1; min-width: 220px; margin: 0; }
+.est-org-l1 { display: flex; gap: 6px; margin-bottom: 6px; }
+.est-org-l1 input { flex: 1; min-width: 0; }
+.est-org-l2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.est-org-l3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.est-org-check { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; color: var(--est-silver-bright); }
+@media (max-width: 640px) {
+  .est-org-acoes, .est-org-det { margin-left: 0; }
+  .est-org-cab { flex-wrap: wrap; }
+  .est-org-l2, .est-org-l3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

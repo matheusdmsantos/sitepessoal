@@ -368,7 +368,10 @@
     // Itens e assuntos da disciplina numa lista só: o assunto (subtópico) achado leva o item junto
     const subs = window.estSub ? d.topicos.flatMap(t => window.estSub.doNivel1(t.id).map(s => ({ id: 's:' + s.id, nome: s.nome, t: t.id, s: s.id }))) : [];
     const alvos = [...d.topicos.map(t => ({ id: 't:' + t.id, nome: t.nome, t: t.id, s: '' })), ...subs];
-    const id = C ? C(alvos)(assunto || nome) : '';
+    // Nome igual (sem a numeração do item) vale antes da semelhança
+    const semNum = t => norm(t).replace(/^[\d.]+\s*[-–.)]?\s*/, '');
+    const igual = alvos.find(x => semNum(x.nome) === semNum(assunto || nome));
+    const id = igual ? igual.id : C ? C(alvos)(assunto || nome) : '';
     const a = alvos.find(x => x.id === id);
     return { discId: d.id, topicoId: a ? a.t : '', subtopicoId: a ? a.s : '' };
   }
@@ -467,10 +470,11 @@
 
   // Caderno de Erros já com disciplina, item (ou o PDF do item, no edital por PDF) e assunto do caderno.
   // O formulário tem "Salvar e registrar outra", que mantém tudo para o próximo erro do mesmo caderno.
-  function registrarErros(r) {
+  // extra: origem da questão e atividade do Organiza (estudos.organiza.js)
+  function registrarErros(r, extra = {}) {
     if (!window.estErros) return;
     const mat = window.estPlano.materiaisDaDisciplina ? window.estPlano.materiaisDaDisciplina(r.disciplina_id).find(m => (m.topicos || []).some(l => l.topico_id === r.topico_id)) : null;
-    window.estErros.novo({ discId: r.disciplina_id, topicoId: r.topico_id, subtopicoId: r.subtopico_id || '', materialId: mat ? mat.id : undefined });
+    window.estErros.novo({ discId: r.disciplina_id, topicoId: r.topico_id, subtopicoId: r.subtopico_id || '', materialId: mat ? mat.id : undefined, ...extra });
   }
 
   async function apagar(id) {
@@ -482,7 +486,12 @@
     }
     regs = regs.filter(x => x !== r);
     if (!remoto) gravarLocal(LOCAL, regs);
-    // Tira dos totais do item e apaga a sessão criada junto
+    tirarSessao(r);
+    render();
+  }
+
+  // Tira dos totais do item e apaga a sessão criada junto (também usado pelo estudos.organiza.js)
+  function tirarSessao(r) {
     for (const e of editaisData) for (const d of e.disciplinas) {
       const t = d.topicos.find(x => x.id === r.topico_id);
       if (!t) continue;
@@ -494,7 +503,6 @@
       if (typeof saveEditais === 'function') saveEditais();
     }
     if (r.sessao_id && typeof deleteSession === 'function') deleteSession(r.sessao_id);
-    render();
   }
 
   function init() {
@@ -519,5 +527,5 @@
   }
   document.addEventListener('DOMContentLoaded', init);
 
-  window.estCadernos = { render, novo: abrirForm, meta: abrirMeta, estatisticas, lerMeta, sugerir, _tecIdDe: tecIdDe };
+  window.estCadernos = { render, novo: abrirForm, meta: abrirMeta, estatisticas, lerMeta, sugerir, registrarErros, tirarSessao, _tecIdDe: tecIdDe };
 })();

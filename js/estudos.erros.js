@@ -26,6 +26,9 @@
     { id: 'gabarito', icone: '❓', nome: 'Gabarito discutível' }
   ];
   const OPCOES = { ce: [['C', 'Certo'], ['E', 'Errado']], me: ['A', 'B', 'C', 'D', 'E'].map(l => [l, l]) };
+  // De onde veio a questão (erros.origem, supabase/organiza.sql); vazio no banco = TEC
+  const ORIGENS = [['tec', 'TEC'], ['organizaquest', 'OrganizaQuest'], ['sensei', 'Sensei (inéditas)'], ['outra', 'Outra']];
+  const rotuloQuestao = er => (er.tec_id ? ` · Questão ${er.tec_id} ${!er.origem || er.origem === 'tec' ? 'do TEC' : `(${(ORIGENS.find(o => o[0] === er.origem) || [])[1] || 'outra'})`}` : '');
   const LOCAL = 'est_erros';
   const ULTIMO = 'est_erros_ultimo';   // disciplina/tópico do último registro
 
@@ -34,6 +37,7 @@
   let carregado = false;
   let filtro = { disc: '', topico: '', pdf: '', sub: '', motivo: '', situacao: '', busca: '' };
   let temLog = false;   // coluna erros.revisoes_log (supabase/motor-interface.sql)
+  let temOrigem = true; // colunas erros.origem e erros.atividade_id; sem a tabela, valem no navegador
   const CONFIANCA = [['certeza', 'Certeza'], ['duvida', 'Dúvida'], ['chute', 'Chute']];
   /* Motor de estudos (edital por PDF): PDF e subtópico no lugar do tópico, confiança, agenda 2/7/21
      (estMotorErros) e "Gabarito discutível" fora da agenda. Nos outros editais, tudo como antes. */
@@ -82,6 +86,7 @@
     if (!user) return;
     const { data, error } = await sb.from('erros').select('*');
     temLog = !error && !(await sb.from('erros').select('revisoes_log').limit(1)).error;
+    temOrigem = !!error || !(await sb.from('erros').select('origem, atividade_id').limit(1)).error;
     if (!error) {
       remoto = true;
       erros = data || [];
@@ -105,6 +110,7 @@
     e.atualizado_em = new Date().toISOString();
     if (!remoto) { salvarLocal(); return true; }
     const { dono, _releitura, ...linha } = e;   // o banco preenche o dono; _releitura só vale na tela
+    if (!temOrigem) { delete linha.origem; delete linha.atividade_id; }
     const { error } = await sb.from('erros').upsert(linha);
     if (error) {
       console.error('Erro ao salvar no caderno de erros:', error);
@@ -316,7 +322,7 @@
   function detectar(texto) {
     const t = String(texto || '');
     const id = (t.match(/tecconcursos\.com\.br\/questoes\/(\d+)/i) || t.match(/quest[aã]o\s*(?:n[ºo°.]*\s*)?#?\s*(\d{5,})/i) || [])[1];
-    if (id && !$('est-erro-tec').value.trim()) $('est-erro-tec').value = id;
+    if (id && form.origem === 'tec' && !$('est-erro-tec').value.trim()) $('est-erro-tec').value = id;
     const alternativas = (t.match(/(^|\n|\s)[A-E]\s*[)\-.]\s+\S/g) || []).length;
     if (!form.gabarito) {
       if (/\bcerto\b[\s\S]{0,40}\berrado\b/i.test(t) && alternativas < 3) mudarTipo('ce');
@@ -325,9 +331,11 @@
   }
 
   // "1234567", "#1234567" ou a URL da questão
-  function lerTec(valor) {
+  function lerTec(valor, origem = 'tec') {
     const v = String(valor || '').trim();
     if (!v) return { tec_id: null, link: null };
+    // Fora do TEC não há como montar o link pelo número: fica o código como foi escrito
+    if (origem !== 'tec') return /^https?:\/\//i.test(v) ? { tec_id: null, link: v } : { tec_id: v.slice(0, 40), link: null };
     const id = (v.match(/questoes\/(\d+)/) || v.match(/^#?\s*(\d{4,})$/) || [])[1] || null;
     const link = /^https?:\/\//i.test(v) ? v : id ? `https://www.tecconcursos.com.br/questoes/${id}` : null;
     return { tec_id: id, link };
@@ -426,12 +434,17 @@
       resposta: er ? er.resposta : null,
       motivo: er ? er.motivo : null,
       confianca: er ? er.confianca || null : null,
+      origem: (er ? er.origem : contexto.origem) || 'tec',
+      atividadeId: er ? er.atividade_id || null : contexto.atividadeId || null,   // atividade da meta do Organiza
       blocoId: er ? er.bloco_id || null : contexto.blocoId || null,   // erro registrado a partir de um bloco (calibração)
       edital
     };
     $('est-erro-topico-rotulo').textContent = modoMotor() ? 'PDF' : 'Tópico do edital';
     $('est-erro-sub-rotulo').textContent = modoMotor() ? 'Subtópico' : 'Assunto';
     $('est-erro-form-titulo').textContent = er ? 'Editar erro' : 'Registrar questão errada';
+    $('est-erro-origem').innerHTML = ORIGENS.map(([v, r]) => `<option value="${v}" ${v === form.origem ? 'selected' : ''}>${esc(r)}</option>`).join('');
+    $('est-erro-origem-campo').hidden = !temOrigem;
+    mudarOrigem();
     $('est-erro-tec').value = er ? (er.link || er.tec_id || '') : '';
     $('est-erro-enunciado').innerHTML = er ? sanitizar(er.enunciado) : '';
     $('est-erro-comentario').innerHTML = er ? sanitizar(er.comentario) : '';
@@ -444,6 +457,13 @@
     statusForm('');
     $('est-modal-erro').classList.add('active');
     setTimeout(() => (er ? $('est-erro-regra') : $('est-erro-enunciado')).focus(), 50);
+  }
+
+  function mudarOrigem() {
+    form.origem = $('est-erro-origem').value;
+    const tec = form.origem === 'tec';
+    $('est-erro-tec-rotulo').textContent = tec ? 'Questão no TEC (link ou número)' : 'Questão (link ou código)';
+    $('est-erro-tec').placeholder = tec ? 'https://www.tecconcursos.com.br/questoes/1234567' : 'Opcional';
   }
 
   function fecharForm() {
@@ -468,7 +488,7 @@
     if (!discId) return statusForm('Escolha a disciplina.');
     const refD = acharDisc(discId);
     const refT = topicoId ? acharTopico(topicoId) : null;
-    const tec = lerTec($('est-erro-tec').value);
+    const tec = lerTec($('est-erro-tec').value, form.origem);
     const comentario = sanitizar($('est-erro-comentario').innerHTML);
     const existente = form.id ? erros.find(x => x.id === form.id) : null;
     const er = existente || {
@@ -498,6 +518,7 @@
       enunciado,
       comentario: textoDe(comentario) || /<img/i.test(comentario) ? comentario : null
     });
+    if (temOrigem) { er.origem = form.origem === 'tec' ? null : form.origem; er.atividade_id = form.atividadeId; }
     // Sem a coluna no banco, o campo não vai (o upsert falharia)
     if (window.estSub && window.estSub.temErros()) er.subtopico_id = (topicoId && $('est-erro-sub').value) || null;
     if (modoMotor()) {
@@ -513,10 +534,11 @@
     const ok = await gravar(er);
     $('est-erro-salvar').disabled = false;
     renderTudo();
+    if (window.estOrganiza) window.estOrganiza.atualizar();
     if (!ok) return;
     if (outro) {
       toast('Erro registrado. Cole a próxima questão.');
-      abrirForm(null, { discId, topicoId, subtopicoId, materialId, blocoId: form.blocoId });
+      abrirForm(null, { discId, topicoId, subtopicoId, materialId, blocoId: form.blocoId, origem: form.origem, atividadeId: form.atividadeId });
     } else {
       fecharForm();
       toast(existente ? 'Erro atualizado.' : !er.proxima ? 'Erro registrado. “Gabarito discutível” não entra nas revisões.'
@@ -557,7 +579,7 @@
         <div>
           <span class="est-plano-tag">Revisão de erros · ${fila.i + 1} de ${fila.itens.length}${modoMotor() && r === null ? ` · ${passoTexto(er)}` : ''}</span>
           <h2 class="est-modal-title" id="est-erro-rev-titulo">${esc(nomeTopico(er) || nomeDisc(er))}</h2>
-          <span class="est-plano-sub">${esc(nomeDisc(er))}${er.tec_id ? ` · Questão ${esc(er.tec_id)} do TEC` : ''}${fora(er) ? ' · <span class="est-erro-selo fora">Fora do edital</span>' : ''}</span>
+          <span class="est-plano-sub">${esc(nomeDisc(er))}${esc(rotuloQuestao(er))}${fora(er) ? ' · <span class="est-erro-selo fora">Fora do edital</span>' : ''}</span>
         </div>
         <button type="button" class="est-modal-close" data-acao="fechar-rev" aria-label="Fechar revisão">✕</button>
       </div>
@@ -584,7 +606,7 @@
       ${er.regra ? `<p class="est-erro-regra"><span>Regra</span>${esc(er.regra)}</p>` : ''}
       ${er.comentario ? `<details class="est-erro-coment"><summary>Comentário</summary><div class="est-erro-enunciado-ver">${sanitizar(er.comentario)}</div></details>` : ''}
       <div class="est-erro-rev-rodape">
-        ${er.link ? `<a class="est-plano-btn sutil" href="${esc(er.link)}" target="_blank" rel="noopener">Abrir no TEC ↗</a>` : '<span></span>'}
+        ${er.link ? `<a class="est-plano-btn sutil" href="${esc(er.link)}" target="_blank" rel="noopener">${!er.origem ? 'Abrir no TEC' : 'Abrir a questão'} ↗</a>` : '<span></span>'}
         <button type="button" class="est-plano-btn primario" data-acao="proxima">${ultimo ? 'Concluir' : 'Próxima →'}</button>
       </div>`}`;
   }
@@ -701,7 +723,7 @@
         <footer class="est-erro-acoes">
           <button type="button" class="est-plano-btn sutil" data-acao="abrir" data-id="${er.id}" aria-expanded="${aberto}">${aberto ? 'Recolher' : 'Ver questão'}</button>
           <button type="button" class="est-plano-btn" data-acao="revisar-um" data-id="${er.id}">▶ Revisar</button>
-          ${er.link ? `<a class="est-plano-btn sutil" href="${esc(er.link)}" target="_blank" rel="noopener">TEC ↗</a>` : ''}
+          ${er.link ? `<a class="est-plano-btn sutil" href="${esc(er.link)}" target="_blank" rel="noopener">${!er.origem ? 'TEC' : 'Questão'} ↗</a>` : ''}
           <span class="est-erro-espaco"></span>
           <button type="button" class="est-plano-btn sutil" data-acao="editar" data-id="${er.id}">Editar</button>
           <button type="button" class="est-plano-btn sutil est-erro-excluir" data-acao="excluir" data-id="${er.id}">Excluir</button>
@@ -942,6 +964,7 @@
       r.addEventListener('change', () => { if (r.checked) mudarTipo(r.value); }));
     $('est-erro-disc').addEventListener('change', () => preencherTopicos(''));
     $('est-erro-topico').addEventListener('change', () => preencherSubs(''));
+    $('est-erro-origem').addEventListener('change', mudarOrigem);
     $('est-erro-tec').addEventListener('change', ev => detectar(ev.target.value));
     $('est-erro-form').addEventListener('submit', ev => { ev.preventDefault(); salvarForm(false); });
     $('est-erro-outro').addEventListener('click', () => salvarForm(true));

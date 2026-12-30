@@ -311,6 +311,25 @@
     teste('erros sem a regra escrita são contados, não listados', r.semRegra === 1 && !ord.includes('e6'));
   }
 
+  /* ---------- Metas do Organiza ---------- */
+  grupo('Metas do Organiza (estudos.organiza.js)');
+  {
+    const O = window.estOrganiza;
+    const r = O.lerMeta('Meta 6\n0%\nDireito Administrativo - Atos | Fixação | B | 1h30\nAuditoria - Normas\nPrioridade A\nRevisão de Questões\n45 min\nhttps://x.com/ce/1', []);
+    teste('lê o nome da meta e uma atividade por linha', r.nome === 'Meta 6' && r.atividades.length === 2, JSON.stringify(r.atividades.map(a => a.nome)));
+    teste('atributos na mesma linha', r.atividades[0].tipo === 'fixacao' && r.atividades[0].prioridade === 'B' && r.atividades[0].minutos_previstos === 90);
+    teste('atributos nas linhas de baixo', r.atividades[1].tipo === 'revisao' && r.atividades[1].prioridade === 'A' && r.atividades[1].minutos_previstos === 45 && r.atividades[1].link === 'https://x.com/ce/1');
+    const d = O.lerMeta('Auditoria\nNormas\nAchados\nDireito Civil\nBens', ['Auditoria', 'Direito Civil']);
+    teste('linha só com a disciplina vale para as próximas', d.atividades.map(a => a.nome).join('|') === 'Auditoria - Normas|Auditoria - Achados|Direito Civil - Bens', d.atividades.map(a => a.nome).join('|'));
+    const m = { inicio: '2026-12-01', prazo: '2026-12-08', concluida_em: '2026-12-05' };
+    const s = O.andamento(m, [{ prioridade: 'A', concluida_em: 'x' }, { prioridade: 'B' }], '2026-12-06');
+    teste('as essenciais (A) decidem se a meta está pronta; sobra de dias', s.essencialPronto && s.sobraram === 3 && s.faltam === 2);
+    const o = O.observacao({ nome: 'Atos', registros: [{ feitas: 10, certas: 5 }], entendimentos: [{ texto: 'Revogação = conveniência.' }] }, [{ regra: 'Anulação = ilegalidade.' }, {}]);
+    teste('observação: placar, regras dos erros e entendimentos', o.texto === 'Atos: 5/10. Revisar: (1) Anulação = ilegalidade. Entendi: (1) Revogação = conveniência. 1 erro sem regra anotada, rever.', o.texto);
+    const g = O.observacao({ nome: 'X', registros: [], entendimentos: Array.from({ length: 9 }, () => ({ texto: 'palavra '.repeat(20) })) });
+    teste('observação cabe no campo e avisa o que ficou de fora', g.texto.split(/\s+/).length <= 100 && g.sobra > 0, String(g.sobra));
+  }
+
   const falhas = window.__teste.falhas();
   const fim = document.createElement('p');
   fim.id = 'resultado';
