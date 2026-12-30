@@ -376,6 +376,13 @@
     return { discId: d.id, topicoId: a ? a.t : '', subtopicoId: a ? a.s : '' };
   }
 
+  // Ligação escolhida pelo usuário para um nome "Disciplina - Assunto" (vale na próxima sugestão)
+  function lembrar(nome, { discId, topicoId, subtopicoId }) {
+    const mapa = ler(MAPA, {});
+    mapa[norm(nome)] = { discId, topicoId, subtopicoId: subtopicoId || '' };
+    gravarLocal(MAPA, mapa);
+  }
+
   function abrirMeta() {
     const e = editalAtivo();
     if (!e || !e.disciplinas.length) { aviso('Escolha um edital com disciplinas antes de registrar cadernos.'); return; }
@@ -527,5 +534,5 @@
   }
   document.addEventListener('DOMContentLoaded', init);
 
-  window.estCadernos = { render, novo: abrirForm, meta: abrirMeta, estatisticas, lerMeta, sugerir, registrarErros, tirarSessao, _tecIdDe: tecIdDe };
+  window.estCadernos = { render, novo: abrirForm, meta: abrirMeta, estatisticas, lerMeta, sugerir, lembrar, registrarErros, tirarSessao, _tecIdDe: tecIdDe };
 })();

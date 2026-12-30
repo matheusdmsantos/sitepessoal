@@ -197,6 +197,9 @@
     return 'revisao';
   }
 
+  // Falta o motivo ou o tópico (ex.: gravado com um clique no OrganizaQuest)
+  const incompleto = er => !er.dominado_em && (!er.motivo || !er.topico_id || !acharTopico(er.topico_id));
+
   const pendentes = lista => lista.filter(er => situacao(er) === 'hoje')
     .sort((a, b) => (a.proxima || '').localeCompare(b.proxima || ''));
 
@@ -548,6 +551,7 @@
       er.confianca = form.confianca || null;
       if (temLog && form.blocoId) er.bloco_id = form.blocoId;
     }
+    if (topicoId) await ligarNome(er);
     const subtopicoId = er.subtopico_id || '';
     const materialId = er.material_id || '';
     if (!existente) erros.push(er);
@@ -680,7 +684,7 @@
       (!filtro.sub || er.subtopico_id === filtro.sub) &&
       (!filtro.ponto || chavePonto(er) === filtro.ponto) &&
       (!filtro.motivo || er.motivo === filtro.motivo) &&
-      (!filtro.situacao || (filtro.situacao === 'aberto' ? !er.dominado_em : situacao(er) === filtro.situacao)) &&
+      (!filtro.situacao || (filtro.situacao === 'aberto' ? !er.dominado_em : filtro.situacao === 'completar' ? incompleto(er) : situacao(er) === filtro.situacao)) &&
       (!busca || `${textoDe(er.enunciado)} ${er.regra || ''} ${er.tec_id || ''} ${nomeTopico(er)}`.toLowerCase().includes(busca)));
   }
 
@@ -772,6 +776,7 @@
             <span class="est-erro-topico">${esc((modoMotor() && nomePdf(er)) || nomeTopico(er) || 'Sem tópico')}${nomeSub(er) ? ` <span class="est-erro-sub">› ${esc(nomeSub(er))}</span>` : ''}</span>
           </div>
           <div class="est-erro-selos">
+            ${incompleto(er) ? `<button type="button" class="est-erro-selo completar" data-acao="editar" data-id="${esc(er.id)}" title="Falta ${[!er.motivo && 'o motivo', (!er.topico_id || !acharTopico(er.topico_id)) && 'o tópico'].filter(Boolean).join(' e ')}: clique para completar">✏️ Completar</button>` : ''}
             ${fora(er) ? '<span class="est-erro-selo fora" title="Assunto de um edital desativado que não está no edital ativo">Fora do edital</span>' : ''}
             ${m ? `<span class="est-erro-selo motivo" title="${esc(m.nome)}">${m.icone} ${esc(m.nome)}</span>` : ''}
             ${selo}
@@ -876,6 +881,7 @@
         <select class="est-form-select" data-filtro="situacao" aria-label="Situação">
           <option value="">Todas as situações</option>
           <option value="aberto" ${filtro.situacao === 'aberto' ? 'selected' : ''}>Abertos (não dominados)</option>
+          <option value="completar" ${filtro.situacao === 'completar' ? 'selected' : ''}>✏️ A completar</option>
           <option value="hoje" ${filtro.situacao === 'hoje' ? 'selected' : ''}>Para revisar hoje</option>
           <option value="revisao" ${filtro.situacao === 'revisao' ? 'selected' : ''}>Em revisão</option>
           <option value="dominada" ${filtro.situacao === 'dominada' ? 'selected' : ''}>Dominadas</option>
@@ -1082,6 +1088,112 @@
     });
 
     carregar();
+  }
+
+  /* =============================================
+     ORGANIZAQUEST: o userscript ferramentas/organizaquest/salvar-erro.user.js (Tampermonkey) entrega aqui,
+     por postMessage da própria página, a questão gravada com um clique no site. Cada item vem com id e rev;
+     a confirmação só sai depois de gravar, e o mesmo item pode voltar com o motivo ou a regra.
+  ============================================= */
+  const NOMES_ORIGEM = 'est_erros_nome_origem';   // id do erro → "Disciplina - Assunto" como o Organiza chama
+  const lerNomes = () => { try { return JSON.parse(localStorage.getItem(NOMES_ORIGEM)) || {}; } catch { return {}; } };
+  const txt = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+  // Disciplina, item e assunto do edital ativo mais parecidos com os nomes do Organiza
+  function destinoDe(nome) {
+    const e = editalAtual();
+    const s = e && window.estCadernos ? window.estCadernos.sugerir(e, nome) : {};
+    const d = e && e.disciplinas.find(x => x.id === s.discId);
+    const t = d && d.topicos.find(x => x.id === s.topicoId);
+    const sub = t && s.subtopicoId && window.estSub ? window.estSub.porId(s.subtopicoId) : null;
+    return { e, d, t, sub };
+  }
+
+  function aplicarDestino(er, { e, d, t, sub }) {
+    er.edital_id = e ? e.id : null;
+    er.disciplina_id = d ? d.id : null;
+    if (d) er.disciplina_nome = d.nome;
+    er.topico_id = t ? t.id : null;
+    if (t) er.topico_nome = t.nome;
+    if (window.estSub && window.estSub.temErros()) er.subtopico_id = sub ? sub.id : null;
+    if (modoMotor()) {
+      const pdfs = d ? window.estPlano.pdfsDaDisciplina(d.id) : [];
+      const pdf = pdfs.find(p => sub && p.id === sub.material_id) || pdfs.find(p => t && p.item === t.id);
+      er.material_id = pdf ? pdf.id : null;
+    }
+  }
+
+  /* O usuário escolheu o tópico de um erro vindo do Organiza: a ligação do nome fica lembrada e vale
+     também para os outros erros com o mesmo nome que ainda estão sem tópico */
+  async function ligarNome(er) {
+    const nomes = lerNomes(), nome = nomes[er.id];
+    if (!nome || !window.estCadernos) return;
+    window.estCadernos.lembrar(nome, { discId: er.disciplina_id, topicoId: er.topico_id, subtopicoId: er.subtopico_id });
+    for (const x of erros.filter(y => y !== er && !y.topico_id && nomes[y.id] === nome)) {
+      aplicarDestino(x, destinoDe(nome));
+      await gravar(x);
+    }
+  }
+
+  async function receber(it) {
+    if (!it || !/^err_[a-z0-9]{8,40}$/.test(it.id)) return false;
+    const tipo = it.tipo === 'ce' ? 'ce' : 'me';
+    const opcao = v => (OPCOES[tipo].some(o => o[0] === v) ? v : null);
+    const gabarito = opcao(it.gabarito), codigo = txt(it.codigo, 40), h = hoje();
+    const quando = isNaN(new Date(it.em)) ? new Date() : new Date(it.em);
+    const mot = motivo(it.motivo) ? it.motivo : null, regra = txt(it.regra, 1000);
+    if (!gabarito) return false;
+    const nome = [txt(it.disciplina, 200), txt(it.assunto, 300)].filter(Boolean).join(' - ');
+    const e0 = editalAtual();
+    let er = erros.find(x => x.id === it.id) ||
+      (codigo && erros.find(x => x.origem === 'organizaquest' && x.tec_id === codigo && x.edital_id === (e0 ? e0.id : null)));
+    const novoErro = !er;
+    const antes = er ? { ...er } : null;
+    if (novoErro) {
+      er = { id: it.id, etapa: 0, proxima: somarDias(h, INTERVALOS[0]), revisoes: 0, acertos: 0, ultima_revisao: null, dominado_em: null,
+        criado_em: quando.toISOString(), tec_id: codigo || null, link: null, tipo, gabarito, resposta: opcao(it.resposta), motivo: null, regra: null,
+        enunciado: sanitizar(it.enunciado), comentario: null, origem: 'organizaquest', atividade_id: null,
+        disciplina_nome: txt(it.disciplina, 200) || null, topico_nome: txt(it.assunto, 300) || null };
+      aplicarDestino(er, destinoDe(nome));
+      if (modoMotor()) er.confianca = null;
+    } else if (er.id !== it.id && dataLocal(quando) > [er.ultima_revisao || '', er.criado_em ? dataLocal(new Date(er.criado_em)) : ''].sort()[1]) {
+      // A mesma questão, errada de novo em outro dia: conta como revisão errada
+      er.resposta = opcao(it.resposta);
+      aplicarResposta(er, er.resposta === er.gabarito ? null : er.resposta);
+    }
+    if (mot || er.id === it.id) er.motivo = mot;
+    if (regra) er.regra = regra;
+    if (modoMotor() && (novoErro || antes.motivo !== er.motivo) && !er.revisoes) {
+      Object.assign(er, window.estMotorErros.agendar({ motivo: er.motivo, recorrencias: er.recorrencias || 0 }, h) || { proxima: null });
+    }
+    if (novoErro) erros.push(er);
+    if (!(await gravar(er))) {
+      if (novoErro) erros = erros.filter(x => x !== er); else Object.assign(er, antes);
+      return false;
+    }
+    if (nome) try { localStorage.setItem(NOMES_ORIGEM, JSON.stringify({ ...lerNomes(), [er.id]: nome })); } catch { /* só conveniência */ }
+    renderTudo();
+    if (novoErro) toast(`Erro do OrganizaQuest gravado: ${nomeSub(er) || nomeTopico(er) || nomeDisc(er)}.`);
+    return true;
+  }
+
+  // Um de cada vez, para o motivo não passar na frente da questão
+  let entrega = Promise.resolve();
+  window.addEventListener('message', ev => {
+    if (ev.source !== window || ev.origin !== location.origin || !ev.data) return;
+    if (ev.data.tipo === 'organiza-erro-oi') avisarPronto();
+    if (ev.data.tipo === 'organiza-erro') {
+      const it = ev.data.item;
+      entrega = entrega.then(() => receber(it)).then(ok => { if (ok) window.postMessage({ tipo: 'organiza-erro-ok', id: it.id, rev: it.rev }, location.origin); })
+        .catch(e => console.error('Erro do OrganizaQuest não gravado:', e));
+    }
+  });
+  // Só recebe com o caderno, o edital, os assuntos e os PDFs carregados (é por eles que o erro acha o tópico)
+  let esperando = null;
+  function avisarPronto() {
+    clearTimeout(esperando);
+    if (carregado && editalAtual() && window.estPlano && window.estPlano.carregado()) window.postMessage({ tipo: 'organiza-erro-pronto' }, location.origin);
+    else esperando = setTimeout(avisarPronto, 500);
   }
 
   document.addEventListener('DOMContentLoaded', init);

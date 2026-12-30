@@ -66,6 +66,7 @@
   let motorPdfs = [];         // linhas de motor_pdfs (uma por PDF)
   let motorBlocos = [];       // histórico dos blocos de questões
   let temMotor = false;
+  let extrasProntos = false;  // incidência, PDFs, assuntos e motor já carregados
   let temLidas = false, temCfgMotor = false, temCertezaBloco = false, temDataProva = false;   // colunas do supabase/motor-interface.sql
 
   const TABELAS = { metas: () => metas, revisoes: () => revisoes, plano_estudos: () => planos };
@@ -280,6 +281,7 @@
     pagPorTopico = contarPaginas(materiais);
     if (window.estSub) await window.estSub.carregar();
     await carregarMotor();
+    extrasProntos = true;
   }
 
   async function carregarMotor() {
@@ -3637,7 +3639,7 @@
     agendarReforco, mudarSemana, irParaSemana, alternarConfig, editalTrocado, projetar,
     incidenciaDaDisciplina, pctIncidencia, salvarIncidencias,
     materiaisDaDisciplina, paginasDoTopico, prioridadeDosTopicos, salvarMateriais, ordemPdfDe, porPdfDe, criarEditalPorPdf, juntarTopicos,
-    migrarMotor, converterAgendaErros, salvarMotorPlano, planoDoEdital: id => planoDe(id), abrirParametros, projecaoMotor: e => { const p = planoDe(e.id); aplicarConfigMotor(p); const x = paginasDoMotor(e); return window.estMotorSemana.projetar({ ...x, minutosSemana: Math.round(Number(p.horas_semana) * 60), dataProva: motorDataProva(p), hoje: segundaDe(hoje()) }); }, criarReleitura, revisarErrosDaMeta, _recarregarMotor: carregarMotor, salvarMotorPdf, trocarSubtopico, itensDoEditalDeOrigem, editalAtivoPorPdf, pdfsDaDisciplina, temMotor: () => temMotor, motorPdfs: () => motorPdfs,
+    migrarMotor, converterAgendaErros, salvarMotorPlano, planoDoEdital: id => planoDe(id), abrirParametros, projecaoMotor: e => { const p = planoDe(e.id); aplicarConfigMotor(p); const x = paginasDoMotor(e); return window.estMotorSemana.projetar({ ...x, minutosSemana: Math.round(Number(p.horas_semana) * 60), dataProva: motorDataProva(p), hoje: segundaDe(hoje()) }); }, criarReleitura, revisarErrosDaMeta, _recarregarMotor: carregarMotor, salvarMotorPdf, trocarSubtopico, itensDoEditalDeOrigem, editalAtivoPorPdf, pdfsDaDisciplina, temMotor: () => temMotor, carregado: () => extrasProntos, motorPdfs: () => motorPdfs,
     renderTudo, fmtMin, aviso, revisoesDoTopico, paginasLidas, aproveitarDe, registrarSessao, segundaDe, fmtData
   };
 })();

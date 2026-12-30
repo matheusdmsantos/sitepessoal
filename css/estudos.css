@@ -3119,3 +3119,4 @@ html.est-desenho-aberto, html.est-desenho-aberto body { overflow: hidden; oversc
 .est-erro-ponto-sub { display: block; }
 .est-erro-ponto-det { grid-column: 1 / 3; }
 .est-erro-ponto-filtro { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 0.86rem; color: var(--est-silver-bright); }
+.page-estudos .est-erro-selo.completar { cursor: pointer; border: 1px solid var(--est-blue); color: var(--est-silver-bright); background: var(--est-blue-dim); }
