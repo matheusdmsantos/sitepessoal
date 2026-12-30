@@ -35,7 +35,8 @@
   let erros = [];
   let remoto = false;
   let carregado = false;
-  let filtro = { disc: '', topico: '', pdf: '', sub: '', motivo: '', situacao: '', busca: '' };
+  let filtro = { disc: '', topico: '', pdf: '', sub: '', motivo: '', situacao: '', busca: '', ponto: '' };
+  let periodoPontos = '';   // cartão "Onde você mais erra": '' = tudo, '30' = últimos 30 dias
   let temLog = false;   // coluna erros.revisoes_log (supabase/motor-interface.sql)
   let temOrigem = true; // colunas erros.origem e erros.atividade_id; sem a tabela, valem no navegador
   const CONFIANCA = [['certeza', 'Certeza'], ['duvida', 'Dúvida'], ['chute', 'Chute']];
@@ -318,15 +319,34 @@
     });
   }
 
+  // "Gabarito: C", "Você selecionou: Errado", "Sua resposta: letra B" no texto colado
+  function lerRespostas(t) {
+    const VALOR = '(?:\\s*:\\s*(?:letra\\s+|alternativa\\s+)?|\\s+(?:foi\\s+|[ée]\\s+|a\\s+)?(?:letra|alternativa|op[cç][aã]o)\\s+)(certo|errado|[a-e])(?![\\wÀ-ú])';
+    const achar = quem => { const m = new RegExp(quem + VALOR, 'i').exec(t); return m ? m[1].toUpperCase() : null; };
+    return { gabarito: achar('gabarito(?:\\s+oficial)?') || achar('resposta\\s+correta'), resposta: achar('voc[êe]\\s+(?:selecionou|marcou|respondeu)') || achar('sua\\s+resposta') };
+  }
+
   /* Pistas no texto colado: número da questão no TEC e o formato (Certo/Errado ou A–E) */
   function detectar(texto) {
     const t = String(texto || '');
+    const resp = lerRespostas(t);
     const id = (t.match(/tecconcursos\.com\.br\/questoes\/(\d+)/i) || t.match(/quest[aã]o\s*(?:n[ºo°.]*\s*)?#?\s*(\d{5,})/i) || [])[1];
     if (id && form.origem === 'tec' && !$('est-erro-tec').value.trim()) $('est-erro-tec').value = id;
     const alternativas = (t.match(/(^|\n|\s)[A-E]\s*[)\-.]\s+\S/g) || []).length;
     if (!form.gabarito) {
       if (/\bcerto\b[\s\S]{0,40}\berrado\b/i.test(t) && alternativas < 3) mudarTipo('ce');
       else if (alternativas >= 3) mudarTipo('me');
+      const curto = v => (v === 'CERTO' ? 'C' : v === 'ERRADO' ? 'E' : v);
+      if (resp.gabarito) {
+        if (/^(CERTO|ERRADO)$/.test(resp.gabarito)) mudarTipo('ce');
+        else if (!/^[CE]$/.test(resp.gabarito)) mudarTipo('me');
+        form.gabarito = curto(resp.gabarito);
+      }
+      if (resp.resposta && OPCOES[form.tipo].some(o => o[0] === curto(resp.resposta))) form.resposta = curto(resp.resposta);
+      if (resp.gabarito || resp.resposta) {
+        renderOpcoes();
+        aviso('Marquei as respostas que achei no texto: confira. Apague essas linhas do enunciado, para não aparecerem na revisão.');
+      }
     }
   }
 
@@ -379,9 +399,11 @@
     const tId = $('est-erro-topico').value;
     const pdf = modoMotor() && tId ? window.estPlano.pdfsDaDisciplina($('est-erro-disc').value).find(p => p.id === tId) : null;
     const lista = !sub || !sub.temErros() || !tId ? [] : pdf ? sub.doTopico(pdf.item).filter(s => s.material_id === pdf.id) : modoMotor() ? [] : sub.doTopico(tId);
-    $('est-erro-sub-campo').hidden = !lista.length;
+    // Fora do edital por PDF, dá para criar o assunto aqui mesmo (é ele que separa os pontos fracos)
+    const podeCriar = !modoMotor() && !!(sub && sub.temErros() && tId);
+    $('est-erro-sub-campo').hidden = !lista.length && !podeCriar;
     $('est-erro-sub').innerHTML = `<option value="">${modoMotor() ? 'Sem subtópico' : 'Sem assunto'}</option>` +
-      lista.map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('');
+      lista.map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('') + (podeCriar ? '<option value="+">+ Criar assunto…</option>' : '');
     $('est-erro-sub').value = lista.some(s => s.id === subId) ? subId : '';
   }
 
@@ -434,7 +456,7 @@
       resposta: er ? er.resposta : null,
       motivo: er ? er.motivo : null,
       confianca: er ? er.confianca || null : null,
-      origem: (er ? er.origem : contexto.origem) || 'tec',
+      origem: (er ? er.origem : contexto.origem || ultimo.origem) || 'tec',
       atividadeId: er ? er.atividade_id || null : contexto.atividadeId || null,   // atividade da meta do Organiza
       blocoId: er ? er.bloco_id || null : contexto.blocoId || null,   // erro registrado a partir de um bloco (calibração)
       edital
@@ -529,7 +551,7 @@
     const subtopicoId = er.subtopico_id || '';
     const materialId = er.material_id || '';
     if (!existente) erros.push(er);
-    try { localStorage.setItem(ULTIMO, JSON.stringify({ discId, topicoId, subtopicoId, materialId })); } catch { /* só conveniência */ }
+    try { localStorage.setItem(ULTIMO, JSON.stringify({ discId, topicoId, subtopicoId, materialId, origem: form.origem })); } catch { /* só conveniência */ }
     $('est-erro-salvar').disabled = true;
     const ok = await gravar(er);
     $('est-erro-salvar').disabled = false;
@@ -656,6 +678,7 @@
       (!filtro.topico || er.topico_id === filtro.topico) &&
       (!filtro.pdf || er.material_id === filtro.pdf) &&
       (!filtro.sub || er.subtopico_id === filtro.sub) &&
+      (!filtro.ponto || chavePonto(er) === filtro.ponto) &&
       (!filtro.motivo || er.motivo === filtro.motivo) &&
       (!filtro.situacao || (filtro.situacao === 'aberto' ? !er.dominado_em : situacao(er) === filtro.situacao)) &&
       (!busca || `${textoDe(er.enunciado)} ${er.regra || ''} ${er.tec_id || ''} ${nomeTopico(er)}`.toLowerCase().includes(busca)));
@@ -663,6 +686,54 @@
 
   function bannerLocal() {
     return remoto ? '' : `<div class="est-plano-banner">⚠️ A tabela <code>erros</code> ainda não existe no Supabase: rode o <code>supabase/erros.sql</code>. Até lá, o caderno fica só neste navegador.</div>`;
+  }
+
+  /* Onde você mais erra: os erros juntados por assunto (sem assunto, pelo item; sem item, pela disciplina),
+     do que tem mais erros para o que tem menos. "Gabarito discutível" fica fora: não é erro seu. */
+  const PONTOS_VISTOS = 8, DIAS_PONTOS = 30;
+  const chavePonto = er => [er.disciplina_id || er.disciplina_nome || '', er.topico_id || er.topico_nome || '', (er.topico_id && er.subtopico_id) || ''].join('|');
+  function pontos(lista, periodo = '', h = hoje()) {
+    const corte = somarDias(h, -DIAS_PONTOS), antes = somarDias(h, -2 * DIAS_PONTOS);
+    const dia = er => (er.criado_em ? dataLocal(new Date(er.criado_em)) : '');
+    const grupos = new Map();
+    lista.filter(er => er.motivo !== 'gabarito').forEach(er => {
+      const k = chavePonto(er), d = dia(er);
+      if (!grupos.has(k)) grupos.set(k, { k, itens: [], n: 0, recentes: 0, anteriores: 0, reerros: 0, dominados: 0, motivos: {} });
+      const g = grupos.get(k);
+      if (d > corte) g.recentes++;
+      else if (d > antes) g.anteriores++;
+      if (periodo && d <= corte) return;
+      g.itens.push(er); g.n++;
+      g.reerros += Math.max(0, (er.revisoes || 0) - (er.acertos || 0));
+      if (er.dominado_em) g.dominados++;
+      if (er.motivo) g.motivos[er.motivo] = (g.motivos[er.motivo] || 0) + 1;
+    });
+    return [...grupos.values()].filter(g => g.n)
+      .map(g => ({ ...g, motivo: (Object.entries(g.motivos).sort((a, b) => b[1] - a[1])[0] || [null])[0] }))
+      .sort((a, b) => b.n - a.n || b.reerros - a.reerros || b.recentes - a.recentes);
+  }
+
+  const nomePonto = er => nomeSub(er) || nomeTopico(er) || 'Sem tópico';
+  function htmlPontos(lista) {
+    if (!lista.length) return '';
+    const ps = pontos(lista, periodoPontos), total = ps.reduce((s, g) => s + g.n, 0), max = ps.length ? ps[0].n : 1;
+    const bt = (v, r) => `<button type="button" class="est-erro-op ${periodoPontos === v ? 'ativa' : ''}" data-acao="periodo" data-valor="${v}" aria-pressed="${periodoPontos === v}">${r}</button>`;
+    return `
+      <div class="est-plano-card">
+        <div class="est-erro-pontos-topo"><h3 class="est-plano-card-title">🎯 Onde você mais erra</h3><div class="est-erro-ops">${bt('', 'Tudo')}${bt('30', `Últimos ${DIAS_PONTOS} dias`)}</div></div>
+        <p class="est-plano-sub">${total < 10 ? `Ainda são poucos erros (${total}) para tirar conclusões; o quadro melhora conforme você registra. ` : ''}Clique num assunto para ver os erros e as regras dele. É a quantidade de erros registrados, então assunto mais treinado também tende a somar mais.</p>
+        ${ps.length ? `<div class="est-erro-barras">${ps.slice(0, PONTOS_VISTOS).map(g => {
+          const er = g.itens[0], m = motivo(g.motivo), dif = g.recentes - g.anteriores;
+          return `
+          <button type="button" class="est-erro-barra ${filtro.ponto === g.k ? 'ativa' : ''}" data-acao="ponto" data-valor="${esc(g.k)}" aria-pressed="${filtro.ponto === g.k}">
+            <span>${esc(nomePonto(er))}<small class="est-erro-ponto-sub">${esc(nomeDisc(er))}${nomeSub(er) ? ' › ' + esc(nomeTopico(er)) : ''}</small></span>
+            <strong>${g.n} <small>${Math.round(g.n / total * 100)}%</small></strong>
+            <div class="est-inc-barra"><div style="width:${g.n / max * 100}%"></div></div>
+            <small class="est-erro-ponto-det">${[m && `${m.icone} ${esc(m.nome)}`, g.reerros && `↻ errou de novo ${g.reerros}×`, g.dominados && `✓ ${g.dominados} dominado${g.dominados === 1 ? '' : 's'}`,
+              g.anteriores && (dif > 0 ? `▲ ${dif} a mais que nos ${DIAS_PONTOS} dias antes` : dif < 0 ? `▼ ${-dif} a menos que nos ${DIAS_PONTOS} dias antes` : '')].filter(Boolean).join(' · ')}</small>
+          </button>`; }).join('')}</div>${ps.length > PONTOS_VISTOS ? `<p class="est-plano-sub">E mais ${ps.length - PONTOS_VISTOS} assunto${ps.length - PONTOS_VISTOS === 1 ? '' : 's'} com menos erros.</p>` : ''}`
+        : `<p class="est-plano-vazio">Nenhum erro registrado nos últimos ${DIAS_PONTOS} dias.</p>`}
+      </div>`;
   }
 
   function htmlMotivos(lista) {
@@ -783,6 +854,8 @@
         <div class="est-plano-kpi"><span>Dominados</span><strong>${n('dominada')}</strong></div>
       </div>
 
+      ${htmlPontos(todos.filter(x => !filtro.disc || x.disciplina_id === filtro.disc))}
+
       ${htmlMotivos(filtro.motivo ? todos.filter(x => (!filtro.disc || x.disciplina_id === filtro.disc)) : filtrados())}
 
       <div class="est-erro-filtros" role="search">
@@ -809,12 +882,13 @@
         </select>
       </div>
 
-      <div class="est-erro-lista">
+      ${filtro.ponto && lista.length ? `<div class="est-erro-ponto-filtro">Só os erros de <strong>${esc(nomePonto(lista[0]))}</strong> <button type="button" class="est-plano-btn" data-acao="ponto" data-valor="${esc(filtro.ponto)}">✕ Ver todos</button></div>` : ''}
+      <div class="est-erro-lista" id="est-erro-lista">
         ${lista.length ? lista.map(htmlItem).join('') : '<p class="est-plano-vazio">Nenhum erro com estes filtros.</p>'}
       </div>` : `
       <div class="est-plano-card est-erro-vazio">
         <p class="est-plano-texto">Ainda não há erros registrados${e ? ' neste edital' : ''}.</p>
-        <p class="est-plano-sub">Errou uma questão no TEC? Copie o enunciado, clique em <strong>＋ Registrar erro</strong> e cole. Marque o gabarito, o motivo do erro e a regra certa em uma frase. Também dá para registrar pela ficha do tópico (Edital Verticalizado) e pela janela de estudo.</p>
+        <p class="est-plano-sub">Errou uma questão no Organiza, no Sensei ou no TEC? Copie o enunciado (ou tire um print), clique em <strong>＋ Registrar erro</strong> e cole. Marque o gabarito, o motivo do erro e a regra certa em uma frase. Também dá para registrar pela ficha do tópico (Edital Verticalizado) e pela janela de estudo.</p>
       </div>`}`;
     atualizarSelo();
   }
@@ -920,6 +994,13 @@
           filtro.motivo = filtro.motivo === b.dataset.valor ? '' : b.dataset.valor;
           render();
           break;
+        case 'periodo': periodoPontos = b.dataset.valor; render(); break;
+        case 'ponto':
+          filtro.ponto = filtro.ponto === b.dataset.valor ? '' : b.dataset.valor;
+          if (filtro.ponto) Object.assign(filtro, { topico: '', pdf: '', sub: '', motivo: '', situacao: '', busca: '' });
+          render();
+          if (filtro.ponto) $('est-erro-lista').scrollIntoView({ block: 'center' });
+          break;
         case 'excluir':
           if (!(await window.customConfirm('Excluir esta questão do caderno de erros?'))) return;
           await apagar(id);
@@ -931,6 +1012,7 @@
       const campo = ev.target.dataset.filtro;
       if (!campo) return;
       filtro[campo] = ev.target.value;
+      if (['disc', 'topico', 'pdf', 'sub'].includes(campo)) filtro.ponto = '';
       if (campo === 'disc') { filtro.topico = ''; filtro.pdf = ''; filtro.sub = ''; }
       if (campo === 'pdf') filtro.sub = '';
       render();
@@ -964,6 +1046,13 @@
       r.addEventListener('change', () => { if (r.checked) mudarTipo(r.value); }));
     $('est-erro-disc').addEventListener('change', () => preencherTopicos(''));
     $('est-erro-topico').addEventListener('change', () => preencherSubs(''));
+    $('est-erro-sub').addEventListener('change', async ev => {
+      if (ev.target.value !== '+') return;
+      const tId = $('est-erro-topico').value;
+      preencherSubs('');
+      const s = await window.estSub.novoPerguntando(tId);   // confere nome repetido ou parecido
+      if (s && form && $('est-erro-topico').value === tId) preencherSubs(s.id);
+    });
     $('est-erro-origem').addEventListener('change', mudarOrigem);
     $('est-erro-tec').addEventListener('change', ev => detectar(ev.target.value));
     $('est-erro-form').addEventListener('submit', ev => { ev.preventDefault(); salvarForm(false); });
@@ -1011,5 +1100,5 @@
   const vencidosHoje = () => (carregado ? pendentes(doEdital()) : []);
 
   window.estErros = { novo, editar, revisar, revisarTopico, verTopico, blocoFicha, render, copiarPara, temErro, vencidosHoje, modoMotor, atualizarRegra,
-    todos: () => erros, mudarAssunto };
+    todos: () => erros, mudarAssunto, pontos, lerRespostas };
 })();

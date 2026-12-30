@@ -630,7 +630,9 @@
 
   async function novoPerguntando(tId) {
     const nome = await nomeConferido(tId, 'Nome do novo assunto deste item:', '');
-    if (nome && await criar(tId, nome)) redesenhar();
+    const s = nome ? await criar(tId, nome) : null;
+    if (s) redesenhar();
+    return s;
   }
 
   async function renomearPerguntando(id) {

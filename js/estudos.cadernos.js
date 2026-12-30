@@ -474,7 +474,7 @@
   function registrarErros(r, extra = {}) {
     if (!window.estErros) return;
     const mat = window.estPlano.materiaisDaDisciplina ? window.estPlano.materiaisDaDisciplina(r.disciplina_id).find(m => (m.topicos || []).some(l => l.topico_id === r.topico_id)) : null;
-    window.estErros.novo({ discId: r.disciplina_id, topicoId: r.topico_id, subtopicoId: r.subtopico_id || '', materialId: mat ? mat.id : undefined, ...extra });
+    window.estErros.novo({ discId: r.disciplina_id, topicoId: r.topico_id, subtopicoId: r.subtopico_id || '', materialId: mat ? mat.id : undefined, origem: 'tec', ...extra });
   }
 
   async function apagar(id) {
