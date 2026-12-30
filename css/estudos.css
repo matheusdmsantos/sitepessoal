@@ -3120,3 +3120,66 @@ html.est-desenho-aberto, html.est-desenho-aberto body { overflow: hidden; oversc
 .est-erro-ponto-det { grid-column: 1 / 3; }
 .est-erro-ponto-filtro { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 0.86rem; color: var(--est-silver-bright); }
 .page-estudos .est-erro-selo.completar { cursor: pointer; border: 1px solid var(--est-blue); color: var(--est-silver-bright); background: var(--est-blue-dim); }
+
+/* ─── Início e Desempenho pelo Caderno de Erros (js/estudos.painel.js) ─── */
+.est-painel-inicio { display: flex; flex-direction: column; gap: 20px; padding: 24px 32px 32px; }
+.est-pn-tarefas { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.est-pn-tarefa { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px 22px; background: var(--est-bg-card); border: 1px solid var(--est-border); border-radius: var(--est-r-lg); }
+.est-pn-tarefa.principal { border-color: var(--est-blue); }
+.est-pn-tarefa > div { flex: 1; }
+.est-pn-tarefa h3 { font-size: 0.95rem; font-weight: 600; color: var(--est-silver-bright); }
+.est-pn-tarefa p { margin-top: 4px; font-size: 0.82rem; line-height: 1.45; color: var(--est-accent); }
+.est-pn-num { font-size: 2.2rem; font-weight: 600; line-height: 1; color: var(--est-silver-bright); }
+.est-pn-tarefa.feito .est-pn-num { color: var(--est-green); }
+.est-pn-topo-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.est-pn-topo-card .est-plano-card-title { margin: 0; }
+.est-pn-vazio { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.est-pn-vazio strong { color: var(--est-silver-bright); }
+.est-pn-faltam { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 24px; flex-wrap: wrap; border-color: var(--est-blue); }
+.est-pn-faltam > div { flex: 1 1 320px; }
+.est-pn-faltam strong { color: var(--est-silver-bright); font-size: 0.92rem; }
+.est-pn-faltam ul { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0; list-style: none; font-size: 0.84rem; color: var(--est-silver); }
+.est-pn-faltam small { color: var(--est-accent); }
+.est-ed-painel > .est-pn-faltam { grid-column: 1 / -1; }
+.est-ed-painel.sem-plano { grid-template-columns: 1.6fr 1fr 1fr; }
+.est-pn-filtros { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.est-pn-filtros .est-form-select { width: auto; min-width: 220px; max-width: 100%; }
+.est-pn-destaque { display: flex; align-items: center; gap: 16px 40px; flex-wrap: wrap; padding: 26px 28px; border: 1px solid var(--est-border-silver); border-radius: var(--est-r-lg); background: linear-gradient(120deg, #262c4d, var(--est-bg-card)); }
+.est-pn-destaque p { flex: 1 1 300px; font-size: 1.02rem; line-height: 1.5; color: var(--est-silver); }
+.est-pn-destaque b { color: var(--est-silver-bright); }
+.est-pn-heroi { display: flex; align-items: center; gap: 14px; }
+.est-pn-heroi strong { font-family: var(--est-font-body); font-size: 3.6rem; font-weight: 600; line-height: 1; color: var(--est-silver-bright); }
+.est-pn-heroi span { font-size: 0.92rem; color: var(--est-silver); }
+.est-pn-heroi small { display: block; margin-top: 2px; font-size: 0.78rem; color: var(--est-accent); }
+.est-pn-duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 20px; }
+.est-pn-lista { margin: 8px 0 0; padding: 0; list-style: none; }
+.est-pn-lista li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--est-border); }
+.est-pn-lista li:first-child { border-top: 0; }
+.page-estudos .est-pn-linha { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) 32px; align-items: center; gap: 14px; padding: 9px 8px; border-radius: var(--est-r-sm); background: transparent; color: var(--est-silver-bright); font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer; }
+.page-estudos .est-pn-linha:hover { background: var(--est-bg-glass); }
+.page-estudos .est-pn-linha.ativa { background: var(--est-blue-dim); }
+.page-estudos .est-pn-linha:focus-visible { outline: 2px solid var(--est-blue); outline-offset: 1px; }
+.est-pn-linha strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.est-pn-nome { overflow-wrap: anywhere; line-height: 1.35; }
+.est-pn-nome small { display: block; font-size: 0.74rem; color: var(--est-accent); }
+.est-pn-barra { height: 10px; border-radius: 0 4px 4px 0; background: rgba(200, 204, 212, 0.07); }
+.est-pn-barra i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--est-blue); }
+.est-pn-svg { display: block; width: 100%; height: auto; margin-top: 10px; font-family: var(--est-font-body); }
+.est-pn-rolagem { overflow-x: auto; }
+.est-pn-mapa { width: 100%; margin-top: 10px; border-collapse: separate; border-spacing: 2px; font-size: 0.8rem; }
+.est-pn-mapa th { padding: 6px 8px; font-weight: 500; text-align: center; color: var(--est-accent); }
+.est-pn-mapa th:first-child { text-align: left; }
+.est-pn-mapa tbody th { min-width: 140px; color: var(--est-silver-bright); }
+.est-pn-mapa td { min-width: 72px; padding: 0; text-align: center; }
+.est-pn-mapa td span { display: block; padding: 7px 0; border-radius: 4px; font-weight: 600; }
+.est-pn-mapa td .zero { background: rgba(200, 204, 212, 0.04); color: var(--est-accent-muted); font-weight: 400; }
+.est-pn-regras { margin: 8px 0 0; padding: 0; list-style: none; }
+.est-pn-regras li { padding: 10px 0 10px 14px; border-left: 3px solid var(--est-blue); margin-bottom: 10px; font-size: 0.88rem; line-height: 1.45; color: var(--est-silver-bright); overflow-wrap: anywhere; }
+.est-pn-regras small { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--est-accent); }
+@media (max-width: 768px) {
+  .est-painel-inicio { padding: 16px 16px 28px; }
+  .est-pn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .est-ed-painel.sem-plano { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page-estudos .est-pn-linha { grid-template-columns: minmax(0, 1fr) 32px; gap: 6px 10px; }
+  .est-pn-linha .est-pn-barra { grid-column: 1 / 3; grid-row: 2; }
+}

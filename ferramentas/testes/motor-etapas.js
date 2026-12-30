@@ -330,6 +330,22 @@
     teste('observação cabe no campo e avisa o que ficou de fora', g.texto.split(/\s+/).length <= 100 && g.sobra > 0, String(g.sobra));
   }
 
+  /* ---------- Desempenho pelo Caderno de Erros ---------- */
+  grupo('Desempenho (estudos.painel.js)');
+  {
+    const x = (dia, disc, nome, motivo, o = {}) => ({ dia, disc, chave: disc + nome, nome, motivo, revisoes: 0, acertos: 0, dominado: false, ...o });
+    const l = [x('2026-12-30', 'Português', 'Crase', 'esqueci'), x('2026-12-28', 'PORTUGUES', 'Vírgula', null, { revisoes: 3, acertos: 1 }), x('2026-12-01', 'Português', 'Crase', 'esqueci', { dominado: true, revisoes: 1, acertos: 1 }),
+      x('2026-11-20', 'Direito', 'Atos', 'pressa'), x('2026-12-29', 'Direito', 'Atos', 'gabarito')];
+    const t = window.estPainel.calcular(l, { h: '2026-12-30' });
+    teste('total sem "Gabarito discutível"; disciplina com e sem acento é uma só', t.total === 4 && t.disciplinas.length === 2 && t.disciplinas[0].n === 3);
+    teste('assuntos do que tem mais erros para o que tem menos; revisões e dominados', t.assuntos[0].nome === 'Crase' && t.acertoRevisao === 50 && t.reerros === 2 && t.dominados === 1 && t.semMotivo === 1);
+    const p = window.estPainel.calcular(l, { periodo: '30', h: '2026-12-30' });
+    teste('período compara com os mesmos dias antes', p.total === 3 && p.anterior === 1, `${p.total} × ${p.anterior}`);
+    const d = window.estPainel.calcular(l, { disc: 'Direito', h: '2026-12-30' });
+    teste('filtro de disciplina não esconde as outras da lista', d.total === 1 && d.disciplinas.length === 2);
+    teste('semana começa na segunda', t.semanas[11].inicio === '2026-12-28' && t.semanas[11].n === 2 && t.semanas.length === 12);
+  }
+
   const falhas = window.__teste.falhas();
   const fim = document.createElement('p');
   fim.id = 'resultado';

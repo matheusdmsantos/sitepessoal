@@ -20,6 +20,7 @@
     { id: 'pendentes', nome: 'Não estudados' },
     { id: 'fracos', nome: `Acerto < ${ACERTO_FRACO}%` },
     { id: 'atrasadas', nome: 'Revisão atrasada' },
+    { id: 'erros', nome: 'Com erros' },
     { id: 'semresumo', nome: 'Sem resumo' },
     { id: 'incidencia', nome: 'Alta incidência' }
   ];
@@ -34,6 +35,8 @@
   const normalizar = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const plano = () => window.estPlano || {};
   const hojeStr = () => dataLocal();
+  const comPlano = () => plano().planejamento !== false;   // sem o plano semanal, metas e revisões somem daqui
+  const errosDe = tId => (window.estErros ? window.estErros.todos().filter(x => x.topico_id === tId && x.motivo !== 'gabarito') : []);
 
   function diasAte(data) {
     const [a, m, d] = data.split('-').map(Number);
@@ -90,7 +93,7 @@
 
   /* Revisão: { tipo: 'atrasada' | 'hoje' | 'agendada' | 'dominado' | 'sem' | null, r, dias } */
   function situacaoRevisao(t) {
-    if (!t.estudado) return { tipo: null };
+    if (!t.estudado || !comPlano()) return { tipo: null };
     const revs = plano().revisoesDoTopico ? plano().revisoesDoTopico(t.id) : [];
     const pendente = revs.find(r => !r.concluida_em);
     if (pendente) {
@@ -144,6 +147,7 @@
       case 'pendentes': return !t.estudado;
       case 'fracos': return fraco(t);
       case 'atrasadas': return situacaoRevisao(t).tipo === 'atrasada';
+      case 'erros': return errosDe(t.id).length > 0;
       case 'semresumo': return !temResumo(d, t);
       case 'incidencia': return incidenciaAlta(d, t);
       default: return true;
@@ -219,10 +223,12 @@
     const semana = sit.filter(s => s.tipo === 'agendada' && s.dias <= 7).length;
     const dominados = sit.filter(s => s.tipo === 'dominado').length;
     let fim = null;
-    try { const p = plano().projetar && plano().projetar(e); fim = p && p.fim; } catch (err) { fim = null; }
+    try { const p = comPlano() && plano().projetar && plano().projetar(e); fim = p && p.fim; } catch (err) { fim = null; }
     const pct = total ? (feitos / total) * 100 : 0;
 
+    $('est-ed-painel').classList.toggle('sem-plano', !comPlano());
     $('est-ed-painel').innerHTML = `
+      ${window.estPainel && window.estErros && window.estErros.pronto() ? window.estPainel.htmlFaltam() : ''}
       <div class="est-ed-card largo">
         <span class="est-ed-card-rotulo">Progresso do edital</span>
         <div class="est-ed-card-linha"><strong>${fmtPct(pct)}</strong><span>${feitos} de ${total} tópicos estudados</span></div>
@@ -233,7 +239,7 @@
         <strong class="${classeAcerto(pctQ)}">${pctQ === null ? '—' : fmtPct(pctQ)}</strong>
         <span>${c.toLocaleString('pt-BR')} de ${q.toLocaleString('pt-BR')} certas${fracos ? ` · <button type="button" class="est-ed-link ruim" onclick="estEdital.filtrar('fracos')">${fracos} ponto${fracos > 1 ? 's' : ''} fraco${fracos > 1 ? 's' : ''}</button>` : ''}</span>
       </div>
-      <div class="est-ed-card">
+      ${comPlano() ? `<div class="est-ed-card">
         <span class="est-ed-card-rotulo">Tempo de estudo</span>
         <strong>${fmtTempo(minutos)}</strong>
         <span>${feitos ? `média de ${fmtTempo(minutos / feitos)} por tópico` : 'nos tópicos do edital'}</span>
@@ -247,12 +253,22 @@
         <span class="est-ed-card-rotulo">Previsão de término</span>
         <strong>${fim ? fmtData(fim) : feitos === total && total ? 'Concluído' : '—'}</strong>
         <span>${fim ? 'pelo ritmo do plano semanal' : `<button type="button" class="est-ed-link" onclick="navigateTo('metas')">Configure o plano semanal</button>`}</span>
+      </div>` : cartaoErros(topicos)}`;
+  }
+
+  function cartaoErros(topicos) {
+    const com = topicos.map(t => ({ t, n: errosDe(t.id).length })).filter(x => x.n).sort((a, b) => b.n - a.n);
+    const n = com.reduce((a, x) => a + x.n, 0);
+    return `<div class="est-ed-card">
+        <span class="est-ed-card-rotulo">Erros gravados</span>
+        <strong>${n}</strong>
+        <span>${n ? `<button type="button" class="est-ed-link" onclick="estEdital.filtrar('erros')">em ${com.length} tópico${com.length > 1 ? 's' : ''}</button>` : 'nenhum nos tópicos deste edital'}</span>
       </div>`;
   }
 
   function renderBarra(e) {
     const chips = $('est-ed-filtros');
-    chips.innerHTML = FILTROS.map(f => `
+    chips.innerHTML = FILTROS.filter(f => f.id !== 'atrasadas' || comPlano()).map(f => `
       <button type="button" class="est-ed-chip ${filtro === f.id ? 'ativo' : ''}" aria-pressed="${filtro === f.id}" onclick="estEdital.filtrar('${f.id}')">${f.nome}</button>`).join('');
     const busc = $('est-ed-busca');
     if (busc.value !== busca) busc.value = busca;
@@ -281,13 +297,14 @@
       temResumo(d, t) ? `<span class="est-ed-selo" title="Tem resumo">✍️</span>` : '',
       window.estSub ? window.estSub.selo(t.id) : '',
       seloRevisao(sit),
+      errosDe(t.id).length ? `<span class="est-ed-selo ruim" title="Erros gravados no Caderno de Erros">❌ ${errosDe(t.id).length}</span>` : '',
       t.tempoGasto ? `<span class="est-ed-selo sutil" title="Tempo de estudo">⏱ ${fmtTempo(t.tempoGasto)}</span>` : ''
     ].join('');
     return `
       <div class="est-ed-topico nivel-${nivel} ${t.estudado ? 'feito' : ''} ${ativo ? 'ativo' : ''}" data-topic-id="${esc(t.id)}"
            role="button" tabindex="0" onclick="estEdital.abrirFicha('${e.id}', '${d.id}', '${t.id}')"
            onkeydown="if (event.target === this && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); this.click(); }">
-        <span class="est-ed-check ${t.estudado ? 'feito' : ''}" title="${t.estudado ? 'Estudado' : 'Não estudado'} (marcado ao concluir a meta; para mudar à mão, abra a ficha)">${t.estudado ? '✓' : ''}</span>
+        <span class="est-ed-check ${t.estudado ? 'feito' : ''}" title="${t.estudado ? 'Estudado' : 'Não estudado'} (para mudar, abra a ficha)">${t.estudado ? '✓' : ''}</span>
         <span class="est-ed-topico-nome">${esc(t.nome)}</span>
         <span class="est-ed-selos">${selos}</span>
         <span class="est-ed-acerto ${classeAcerto(p)}" title="${t.questoesCertas || 0} certas de ${t.questoesFeitas || 0}">${p === null ? '—' : `${fmtPct(p)} <small>${t.questoesCertas}/${t.questoesFeitas}</small>`}</span>
@@ -442,13 +459,13 @@
       </header>
 
       <section class="est-ed-ficha-bloco">
-        <h3>Metas</h3>
-        ${metasT.length ? `<ul class="est-ed-ficha-lista est-ed-ficha-metas">${metasT.map(m => `
+        <h3>${comPlano() ? 'Metas' : 'Situação'}</h3>
+        ${!comPlano() ? '' : metasT.length ? `<ul class="est-ed-ficha-lista est-ed-ficha-metas">${metasT.map(m => `
           <li class="${m.situacao === 'feita' ? '' : 'pendente'}"><span>${fmtData(m.dia)}</span><button type="button" class="est-ed-link" onclick="estPlano.abrirEstudo('meta', '${m.id}')" title="${m.previsto ? 'Abrir o resumo e o que ler (meta prevista: sem cronômetro)' : 'Abrir a janela de estudo desta meta'}">${esc(m.rotulo)}</button><span>${situacaoMeta[m.situacao]}</span></li>`).join('')}</ul>`
           : `<p class="est-ed-ficha-vazio">${t.estudado ? 'Estudado fora das metas do plano.' : 'Este assunto ainda não está em nenhuma meta.'}</p>`}
         <label class="est-ed-ficha-estudado">
           <input type="checkbox" ${t.estudado ? 'checked' : ''} onchange="toggleTopic('${e.id}', '${d.id}', '${t.id}', this.checked)">
-          <span>${t.estudado ? 'Estudado (desmarque para voltar ao plano)' : 'Marcar como estudado agora (antecipar)'}</span>
+          <span>${!comPlano() ? 'Já estudei este assunto' : t.estudado ? 'Estudado (desmarque para voltar ao plano)' : 'Marcar como estudado agora (antecipar)'}</span>
         </label>
       </section>
 
@@ -485,13 +502,13 @@
 
       ${window.estErros ? window.estErros.blocoFicha(e.id, d.id, t.id) : ''}
 
-      <section class="est-ed-ficha-bloco">
+      ${!comPlano() ? '' : `<section class="est-ed-ficha-bloco">
         <h3>Revisões</h3>
         ${revs.length ? `<ul class="est-ed-ficha-lista">${revs.map(x => x.concluida_em
           ? `<li><span>✓ ${rotuloRev(x)}</span><span>${fmtData(x.concluida_em)}</span><span class="${classeAcerto(x.acerto === null ? null : x.acerto)}">${x.acerto === null || x.acerto === undefined ? '' : x.acerto + '%'}</span></li>`
           : `<li class="pendente"><span>${rotuloRev(x)}</span><span>${fmtData(x.data_prevista)}</span><span>${diasAte(x.data_prevista) < 0 ? '<span class="ruim">atrasada</span>' : 'prevista'}</span></li>`).join('')}</ul>`
           : `<p class="est-ed-ficha-vazio">${t.estudado ? 'Nenhuma revisão registrada.' : 'A primeira revisão é agendada quando o tópico é estudado.'}</p>`}
-      </section>
+      </section>`}
 
       ${pdfs.length ? `
       <section class="est-ed-ficha-bloco">

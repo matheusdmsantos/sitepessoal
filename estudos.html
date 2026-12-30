@@ -15,7 +15,7 @@
   <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
   <!-- Fórmulas do resumo (KaTeX; o js é carregado pela janela de estudo, js/estudos.sessao.js) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-  <link rel="stylesheet" href="css/estudos.css?v=70" />
+  <link rel="stylesheet" href="css/estudos.css?v=71" />
 </head>
 <body class="page-estudos">
 
@@ -52,18 +52,18 @@
     <!-- ─── SIDEBAR ─── -->
     <aside class="est-sidebar" aria-label="Menu de estudos">
       <div class="est-sidebar-label">Módulos</div>
-      
+
+      <!-- Quem planeja o estudo é o Organiza. Fora do menu, com código e dados guardados: metas (Planejamento
+           Semanal, ver PLANEJAMENTO no estudos.plano.js), historico, cadernos (Cadernos do TEC) e organiza -->
       <button class="est-sidebar-item active" data-section="inicio">
-        <span class="est-sidebar-icon">📊</span>
-        <span>Início (Visão Geral)</span>
-      </button>
-      
-      <button class="est-sidebar-item" data-section="metas">
-        <span class="est-sidebar-icon">🗓️</span>
-        <span>Planejamento Semanal</span>
+        <span class="est-sidebar-icon">🏠</span>
+        <span>Início</span>
       </button>
 
-      <!-- Metas do Organiza (seção pronta, js/estudos.organiza.js): fora do menu enquanto o usuário testa registrar só os erros -->
+      <button class="est-sidebar-item" data-section="erros">
+        <span class="est-sidebar-icon">❌</span>
+        <span>Caderno de Erros</span>
+      </button>
 
       <button class="est-sidebar-item" data-section="desempenho">
         <span class="est-sidebar-icon">📈</span>
@@ -78,21 +78,6 @@
       <button class="est-sidebar-item" data-section="resumos">
         <span class="est-sidebar-icon">📄</span>
         <span>Meus Resumos</span>
-      </button>
-
-      <button class="est-sidebar-item" data-section="historico">
-        <span class="est-sidebar-icon">⏳</span>
-        <span>Histórico de Sessões</span>
-      </button>
-
-      <button class="est-sidebar-item" data-section="erros">
-        <span class="est-sidebar-icon">❌</span>
-        <span>Caderno de Erros</span>
-      </button>
-
-      <button class="est-sidebar-item" data-section="cadernos">
-        <span class="est-sidebar-icon">📒</span>
-        <span>Cadernos do TEC</span>
       </button>
 
       <button class="est-sidebar-item" data-section="vespera">
@@ -121,6 +106,11 @@
           </div>
         </header>
 
+        <!-- O que fazer hoje e os principais erros (js/estudos.painel.js) -->
+        <div id="est-painel-inicio" class="est-painel-inicio"></div>
+
+        <!-- Visão geral antiga (metas, tempo e sessões): escondida enquanto o planejamento é do Organiza -->
+        <div hidden>
         <!-- Cards de Performance -->
         <div class="est-cards-row est-animate-in" style="animation-delay: 0.1s;">
           
@@ -233,6 +223,7 @@
 
         </div>
 
+        </div>
       </section>
 
       <!-- ─── SEÇÕES "EM BREVE" (Placeholders) ─── -->
@@ -980,6 +971,10 @@
     authReady.then(function (u) { if (u && !canUseApp('estudos', u)) location.replace('/apps.html'); });
   </script>
   <script src="js/estudos.usuario.js?v=1"></script>
+  <script>
+    // Quem parou numa tela que saiu do menu começa no Início
+    if (['metas', 'historico', 'cadernos', 'organiza', 'ciclo', 'revisoes'].includes(localStorage.getItem('est_last_section'))) localStorage.setItem('est_last_section', 'inicio');
+  </script>
   <script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
   <script>
     // html2pdf é pesado: só é baixado na primeira exportação em PDF.
@@ -1004,7 +999,7 @@
   <script src="js/estudos.motor.erros.js?v=1"></script>
   <script src="js/estudos.motor.questoes.js?v=1"></script>
   <script src="js/estudos.motor.semana.js?v=2"></script>
-  <script src="js/estudos.plano.js?v=49"></script>
+  <script src="js/estudos.plano.js?v=50"></script>
   <script src="js/estudos.estatisticas.js?v=1"></script>
   <script src="js/estudos.pdf.cadastro.js?v=2"></script>
   <script src="js/estudos.pdf.js?v=3"></script>
@@ -1013,11 +1008,12 @@
   <script src="js/estudos.sessao.js?v=39"></script>
   <script src="js/estudos.subtopicos.js?v=10"></script>
   <script src="js/estudos.resumos.js?v=8"></script>
-  <script src="js/estudos.edital.js?v=9"></script>
+  <script src="js/estudos.edital.js?v=10"></script>
   <script src="js/estudos.importar.js?v=3"></script>
   <script src="js/estudos.incidencia.js?v=5"></script>
   <script src="js/estudos.materiais.js?v=6"></script>
-  <script src="js/estudos.erros.js?v=11"></script>
+  <script src="js/estudos.erros.js?v=12"></script>
+  <script src="js/estudos.painel.js?v=1"></script>
   <script src="js/estudos.vespera.js?v=1"></script>
   <script src="js/estudos.cadernos.js?v=8"></script>
   <script src="js/estudos.organiza.js?v=1"></script>

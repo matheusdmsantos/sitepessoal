@@ -66,6 +66,9 @@
   let motorPdfs = [];         // linhas de motor_pdfs (uma por PDF)
   let motorBlocos = [];       // histórico dos blocos de questões
   let temMotor = false;
+  /* Quem planeja é o Organiza (12/2026): nenhuma meta ou revisão nova é criada e as telas do plano ficam fora
+     do menu. Os dados e o código continuam; true religa (e devolve o botão do menu no estudos.html). */
+  const PLANEJAMENTO = false;
   let extrasProntos = false;  // incidência, PDFs, assuntos e motor já carregados
   let temLidas = false, temCfgMotor = false, temCertezaBloco = false, temDataProva = false;   // colunas do supabase/motor-interface.sql
 
@@ -881,6 +884,7 @@
 
   /* Gera a semana atual automaticamente, se o plano existe e ela ainda está vazia */
   function garantirSemanaAtual() {
+    if (!PLANEJAMENTO) return;
     const e = editalAtivo();
     if (!e || !planoDe(e.id)) return;
     const semana = segundaDe(hoje());
@@ -1083,7 +1087,7 @@
     const abertas = metas.filter(m => m.topico_id === topicId && !m.concluida && !ehQuestoes(m));
     abertas.forEach(m => { m.concluida = true; });
     if (abertas.length) gravar('metas', abertas);
-    if (!usarMotor(ref.e) && !revisaoPendente(topicId)) {
+    if (PLANEJAMENTO && !usarMotor(ref.e) && !revisaoPendente(topicId)) {
       agendarRevisao(ref, null, pct === undefined || pct === null ? pctTopico(ref.t) : pct);
     }
     renderTudo();
@@ -1777,7 +1781,7 @@
     const el = document.getElementById('est-plano-hoje');
     if (!el) return;
     const e = editalAtivo();
-    if (!e) { el.innerHTML = ''; return; }
+    if (!e || !PLANEJAMENTO) { el.innerHTML = ''; return; }
     const plano = planoDe(e.id);
     if (!plano) {
       el.innerHTML = `
@@ -2622,7 +2626,7 @@
   function renderSecao(secao) {
     if (secao === 'inicio') renderHoje();
     if (secao === 'metas') renderMetas();
-    if (secao === 'desempenho') renderDesempenho();
+    if (secao === 'desempenho' && PLANEJAMENTO) renderDesempenho();   // sem o plano, quem desenha é o estudos.painel.js
   }
 
   function renderTudo() {
@@ -3634,7 +3638,7 @@
   document.addEventListener('DOMContentLoaded', initModal);
 
   window.estPlano = {
-    init, renderHoje, renderSecao, topicoConcluido, sessaoCriada, sessaoRemovida,
+    planejamento: PLANEJAMENTO, ligarBalao, init, renderHoje, renderSecao, topicoConcluido, sessaoCriada, sessaoRemovida,
     abrirConclusao, abrirEstudo, adiarRevisao, removerMeta, regerarSemana, gerarProximaSemana, adiantar, reiniciarPlanejamento, metasDoTopico, agendarEstudados,
     agendarReforco, mudarSemana, irParaSemana, alternarConfig, editalTrocado, projetar,
     incidenciaDaDisciplina, pctIncidencia, salvarIncidencias,
