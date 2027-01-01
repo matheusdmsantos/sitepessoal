@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         OrganizaQuest – Gravar erro no meu painel
 // @namespace    matheusmirandaeng.com.br
-// @version      1.1.0
-// @description  Errou uma questão no OrganizaQuest, no Flux ou no TEC Concursos? Um clique grava enunciado, alternativas, gabarito e sua resposta no Caderno de Erros.
+// @version      1.2.0
+// @description  Errou uma questão no OrganizaQuest, no Flux ou no TEC Concursos? Ou acertou no chute? Um clique grava enunciado, alternativas, gabarito e sua resposta no Caderno de Erros.
 // @match        https://www.organizaquest.com.br/*
 // @match        https://organizaquest.com.br/*
 // @match        https://www.organizaflux.com.br/*
@@ -34,7 +34,10 @@
  * <span data-discarded>, depois o círculo (letra, ✓ ou ✕) e o texto. Se o site mudar, ajuste resumoDe().
  *
  * No TEC, a leitura parte do texto "Você selecionou: X, alternativa incorreta" (lerTec()). Gabarito que não
- * aparece na tela é perguntado no popup. Menu do Tampermonkey > "Copiar diagnóstico" copia o esqueleto da tela.
+ * aparece na tela é perguntado no popup.
+ *
+ * O botão 📌 fica sempre na tela (arraste para mudar de lugar). Errou: abre o popup. Acertou: vira "Acertei no
+ * chute", que grava para revisar sem contar como erro. Antes de responder, avisa que falta a resposta. Menu do Tampermonkey > "Copiar diagnóstico" copia o esqueleto da tela.
  */
 (function () {
   'use strict';
@@ -50,7 +53,7 @@
     let pronto = false;
     const entregar = () => {
       if (!pronto) return;
-      naFila().forEach(k => { const item = GM_getValue(k); if (item) pagina.postMessage({ tipo: item.origem === 'tec' ? 'erro-externo' : 'organiza-erro', item: JSON.parse(JSON.stringify(item)) }, location.origin); });
+      naFila().forEach(k => { const item = GM_getValue(k); if (item) pagina.postMessage({ tipo: item.acerto ? 'questao-rever' : item.origem === 'tec' ? 'erro-externo' : 'organiza-erro', item: JSON.parse(JSON.stringify(item)) }, location.origin); });
     };
     window.addEventListener('message', ev => {
       if (ev.origin !== location.origin || !ev.data) return;
@@ -70,14 +73,15 @@
     const NO_TEC = /(^|\.)tecconcursos\.com\.br$/.test(location.hostname) || !!pagina.__testeTec;
     const MOTIVOS = [['conteudo', '📖 Não sabia'], ['esqueci', '🧠 Esqueci'], ['leitura', '👀 Li errado'],
       ['pegadinha', '⚖️ Pegadinha'], ['pressa', '⏱ Pressa/chute'], ['gabarito', '❓ Gabarito discutível']];
+    const CONFIANCAS = [['chute', '🎲 Chutei'], ['duvida', '🤔 Fiquei na dúvida'], ['', '📌 Só quero rever']];
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const texto = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const CERTO = 'M20 6 9 17l-5-5';   // desenho do ✓ na alternativa certa
 
     const alternativasDe = raiz => [...raiz.querySelectorAll('button')].filter(b => b.querySelector(':scope > [data-discarded]'));
 
-    // Cartão da questão errada que está na tela (null se não há, ou se ainda não foi respondida)
-    function cartaoErrado() {
+    // Cartão da questão respondida que está na tela (null se não há, ou se ainda não foi respondida)
+    function cartaoRespondido() {
       const visto = new Set();
       for (const b of alternativasDe(document)) {
         const lista = b.parentElement;
@@ -87,12 +91,13 @@
         let c = lista;
         while (c && c !== document.body && !c.querySelector('span.font-mono')) c = c.parentElement;
         if (!c || c === document.body) c = lista.parentElement;
-        if ([...c.querySelectorAll('span')].some(s => texto(s) === 'Você errou.')) return { cartao: c, lista };
+        const fim = [...c.querySelectorAll('span')].map(s => /^Você (errou|acertou)[.!]?$/.exec(texto(s))).find(Boolean);
+        if (fim) return { cartao: c, lista, acertou: fim[1] === 'acertou' };
       }
       return null;
     }
 
-    function resumoDe({ cartao, lista }) {
+    function resumoDe({ cartao, lista, acertou }) {
       const ops = alternativasDe(lista).map((b, i, todas) => {
         const circulo = b.querySelector(':scope > [data-discarded]').nextElementSibling;
         const corpo = circulo && circulo.nextElementSibling;
@@ -110,7 +115,7 @@
       const linha = (passagem || enunciado || lista).previousElementSibling;
       const dados = linha ? [...linha.children].filter(x => x.tagName === 'SPAN' && x.querySelector('svg')).map(texto) : [];
       return { codigo: texto(cartao.querySelector('span.font-mono')), disciplina: dados[0] || '', assunto: dados[1] || '',
-        tipo: ops.length && ops.every(o => o.ce) ? 'ce' : 'me', gabarito: certa && certa.letra, resposta: (marcada && marcada.letra) || null,
+        tipo: ops.length && ops.every(o => o.ce) ? 'ce' : 'me', gabarito: certa && certa.letra, resposta: (acertou ? certa && certa.letra : marcada && marcada.letra) || null, acertou,
         ops, enunciado, passagem };
     }
 
@@ -129,7 +134,7 @@
         let el = n.parentElement;
         for (let i = 0; i < 3 && el && !(RESULTADO.test(texto(el)) && /incorret|corret|errou|acertou/i.test(texto(el))); i++) el = el.parentElement;
         const t = el ? texto(el) : '';
-        if (el && el !== document.body && visivel(el) && t.length < 400 && RESULTADO.test(t) && /incorret|errou/i.test(t)) els.push(el);
+        if (el && el !== document.body && visivel(el) && t.length < 400 && !el.closest('[class*="comentario"]') && RESULTADO.test(t) && /incorret|corret|errou|acertou/i.test(t)) els.push(el);
       }
       return els;
     }
@@ -152,12 +157,13 @@
       const marcou = RESULTADO.exec(t)[1];
       const opcoes = [...raiz.querySelectorAll('[class*="alternativa"], label, li')].filter(visivel).map(texto);
       const ce = /^(certo|errado)$/i.test(marcou) || (/^[ce]$/i.test(marcou) && opcoes.some(o => /^(\W*c\W+)?certo$/i.test(o)) && opcoes.some(o => /^(\W*e\W+)?errado$/i.test(o)));
-      const resposta = curto(marcou);
+      const resposta = curto(marcou), acertou = !/incorret|errou/i.test(t);
       // Gabarito só na linha do resultado ou logo ao lado: o comentário do professor pode trazer outro
       const vizinho = res.parentElement && texto(res.parentElement).length < 500 ? texto(res.parentElement) : '';
       const g = GABARITO.exec(t.replace(RESULTADO, ' ')) || GABARITO.exec(vizinho.replace(RESULTADO, ' '));
       let gabarito = g ? curto(g[1]) : null;
-      if (ce) gabarito = resposta === 'C' ? 'E' : 'C';     // errou: só sobra a outra
+      if (acertou) gabarito = resposta;
+      else if (ce) gabarito = resposta === 'C' ? 'E' : 'C';     // errou: só sobra a outra
       else if (gabarito === resposta) gabarito = null;
       // Número: link da questão ou "#1234567", subindo a partir da questão
       let codigo = (location.pathname.match(/^\/questoes\/(\d{3,})/) || [])[1] || '';
@@ -175,7 +181,7 @@
         }
         return '';
       };
-      return { tec: true, codigo, disciplina: campo('materia'), assunto: campo('assunto'), tipo: ce ? 'ce' : 'me', gabarito, resposta,
+      return { tec: true, codigo, disciplina: campo('materia'), assunto: campo('assunto'), tipo: ce ? 'ce' : 'me', gabarito, resposta, acertou,
         enunciado, blocos, res, chave: `${codigo}|${tudo.slice(0, 80)}`, raiz };
     }
 
@@ -200,7 +206,7 @@
 
     // Esqueleto da tela (marcas, classes e o começo de cada texto) para ajustar a leitura
     function diagnostico() {
-      const linhas = [`TEC ${location.pathname.replace(/\d{4,}/g, 'N')} v1.1.0`];
+      const linhas = [`TEC ${location.pathname.replace(/\d{4,}/g, 'N')} v1.2.0`];
       const q = lerTec();
       const base = (q && q.raiz) || document.querySelector(ENUNCIADO)?.parentElement?.parentElement || document.body;
       const andar = (el, n) => {
@@ -279,6 +285,11 @@
       .gravar:disabled { opacity: .6; cursor: default; }
       .ops { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
       textarea { width: 100%; min-height: 48px; resize: vertical; border-radius: 9px; border: 1px solid #3b4260; background: #141726; color: #e8eaf2; padding: 7px; font-size: 13px; }
+      .bola { width: 42px; height: 42px; border-radius: 50%; padding: 0; font-size: 18px; display: block; margin-left: auto; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+      .pilula { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+      .pilula .chute { border-radius: 22px; padding: 11px 15px; font-size: 13.5px; font-weight: 700; background: #33448a; border-color: #8fa8ff; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+      .cx.solto { width: auto; background: none; border: 0; padding: 0; box-shadow: none; }
+      .cx.solto, .topo { touch-action: none; }
       .ok { color: #7fe0a7; font-weight: 600; }
       .ruim { color: #ffb3a8; }
     </style><div class="cx" role="region" aria-label="Gravar erro no meu painel"></div>`;
@@ -290,6 +301,7 @@
     let atual = null;      // chave da questão mostrada
     let item = null;       // o que foi gravado agora (para juntar motivo e regra)
     let erro = '';
+    let aberto = false;    // popup aberto pelo 📌
     const fechadas = new Set();
     const gravadas = () => GM_getValue('gravadas', {});
     const idGravada = q => (q.tec ? 'tec:' : '') + q.codigo;   // os números dos dois sites podem coincidir
@@ -301,9 +313,24 @@
       GM_setValue('aviso', `${item.id}:${item.rev}`);
     }
 
+    // Sempre na tela: 📌 sozinho, ou "Acertei no chute" quando a questão da tela foi acertada
+    function desenharSolto(q) {
+      cx.classList.add('solto');
+      cx.innerHTML = q && q.acertou && !fechadas.has(atual)
+        ? `<div class="pilula"><button class="chute" data-a="gravar">🎲 Acertei no chute</button><button class="bola" data-a="fechar" aria-label="Recolher" title="Recolher">✕</button></div>`
+        : '<button class="bola" data-a="abrir" aria-label="Gravar questão para revisar" title="Gravar questão para revisar (arraste para mover)">📌</button>';
+    }
+
     function desenhar(q) {
+      if (!item && !aberto && (!q || q.acertou || fechadas.has(atual))) return desenharSolto(q);
+      cx.classList.remove('solto');
+      if (!q) {
+        cx.innerHTML = `<div class="topo"><div><b>📌 Gravar questão</b><small>Responda a questão primeiro. Assim ela é gravada com o gabarito e a sua resposta.</small></div>
+          <button class="x" data-a="fechar" aria-label="Fechar">✕</button></div>`;
+        return;
+      }
       const antes = gravadas()[idGravada(q)];
-      const cab = `<div class="topo"><div><b>${item ? '<span class="ok">✓ Erro gravado</span>' : '❌ Você errou esta'}</b>
+      const cab = `<div class="topo"><div><b>${item ? `<span class="ok">✓ ${item.acerto ? 'Guardada para revisar' : 'Erro gravado'}</span>` : q.acertou ? '✓ Você acertou esta' : '❌ Você errou esta'}</b>
         <small>${esc([q.disciplina, q.assunto].filter(Boolean).join(' › ') || q.codigo)}</small>
         <small>Gabarito ${esc(q.gabarito || '?')} · você marcou ${esc(q.resposta || '?')}</small></div>
         <button class="x" data-a="fechar" aria-label="Fechar">✕</button></div>`;
@@ -319,11 +346,11 @@
       }
       if (!item) {
         cx.innerHTML = `${cab}${erro ? `<small class="ruim" role="alert">${esc(erro)}</small>` : ''}${antes ? `<small>Já gravada em ${esc(antes)}.</small>` : ''}
-          <button class="gravar" data-a="gravar">${antes ? 'Gravar que errei de novo' : 'Gravar erro'}</button>`;
+          <button class="gravar" data-a="gravar">${q.acertou ? '🎲 Gravar para revisar' : antes ? 'Gravar que errei de novo' : 'Gravar erro'}</button>`;
         return;
       }
       cx.innerHTML = `${cab}<small data-s role="status"></small>
-        <div class="ops" role="group" aria-label="Por que errou">${MOTIVOS.map(([v, r]) => `<button data-m="${v}" aria-pressed="${item.motivo === v}">${r}</button>`).join('')}</div>
+        <div class="ops" role="group" aria-label="${item.acerto ? 'Como acertou' : 'Por que errou'}">${item.acerto ? CONFIANCAS.map(([v, r]) => `<button data-c="${v}" aria-pressed="${(item.confianca || '') === v}">${r}</button>`).join('') : MOTIVOS.map(([v, r]) => `<button data-m="${v}" aria-pressed="${item.motivo === v}">${r}</button>`).join('')}</div>
         <textarea placeholder="A regra certa, em uma frase (opcional)" aria-label="A regra certa, em uma frase">${esc(item.regra || '')}</textarea>`;
       estado();
     }
@@ -336,13 +363,13 @@
     async function gravar(bt) {
       const q = lerAtual();
       if (q && bt.dataset.g) q.gabarito = bt.dataset.g;
-      if (!q || !q.gabarito || !q.enunciado) { erro = 'Não consegui ler esta questão. O site pode ter mudado.'; if (q) desenhar(q); return; }
+      if (!q || !q.gabarito || !q.enunciado) { erro = 'Não consegui ler esta questão. O site pode ter mudado.'; if (q) { aberto = true; desenhar(q); } return; }
       bt.disabled = true;
       bt.textContent = 'Gravando…';
       const chave = atual;
       const enunciado = await montar(q);
       const novo = { id: 'err_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9), rev: 0, em: new Date().toISOString(),
-        codigo: q.codigo, disciplina: q.disciplina, assunto: q.assunto, tipo: q.tipo, gabarito: q.gabarito, resposta: q.resposta, enunciado, motivo: null, regra: '', ...(q.tec ? { origem: 'tec' } : {}) };
+        codigo: q.codigo, disciplina: q.disciplina, assunto: q.assunto, tipo: q.tipo, gabarito: q.gabarito, resposta: q.resposta, enunciado, motivo: null, regra: '', ...(q.tec ? { origem: 'tec' } : {}), ...(q.acertou ? { acerto: true, confianca: 'chute' } : {}) };
       const trocou = chave !== atual;   // passou para outra questão enquanto lia: grava assim mesmo
       const mostrada = item;
       item = novo;
@@ -357,7 +384,13 @@
     cx.addEventListener('click', ev => {
       const b = ev.target.closest('button');
       if (!b) return;
-      if (b.dataset.a === 'fechar') { salvarRegra(); fechadas.add(atual); host.style.display = 'none'; }
+      if (b.dataset.a === 'fechar') { salvarRegra(); if (atual) fechadas.add(atual); aberto = false; item = null; desenhar(lerAtual()); }
+      else if (b.dataset.a === 'abrir') { aberto = true; desenhar(lerAtual()); }
+      else if (b.dataset.c !== undefined && item) {
+        item.confianca = b.dataset.c || null;
+        cx.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.c === b.dataset.c)));
+        enviar(); estado(); setTimeout(estado, 1500);
+      }
       else if (b.dataset.a === 'gravar' || b.dataset.g) gravar(b);
       else if (b.dataset.a === 'diag') copiarDiagnostico();
       else if (b.dataset.m && item) {
@@ -375,17 +408,54 @@
     cx.addEventListener('focusout', ev => { if (ev.target.tagName === 'TEXTAREA') salvarRegra(); });
     window.addEventListener('pagehide', salvarRegra);
 
+    /* Arrastar pelo botão ou pelo topo; o lugar fica guardado (distância do canto de baixo, à direita) */
+    function posicionar() {
+      const [x, y] = GM_getValue('lugar', [16, 16]);
+      host.style.right = Math.max(4, Math.min(x, innerWidth - 60)) + 'px';
+      host.style.bottom = Math.max(4, Math.min(y, innerHeight - 60)) + 'px';
+      host.style.left = host.style.top = '';
+      // Aberto perto da borda, não sai da tela
+      const b = host.getBoundingClientRect();
+      if (b.width && b.left < 4) host.style.right = Math.max(4, innerWidth - b.width - 4) + 'px';
+      if (b.height && b.top < 4) host.style.bottom = Math.max(4, innerHeight - b.height - 4) + 'px';
+    }
+    let arrasto = null, arrastou = false;
+    cx.addEventListener('pointerdown', ev => {
+      arrastou = false;
+      if (ev.button || !ev.target.closest('.solto, .topo') || ev.target.closest('.x')) return;
+      const b = host.getBoundingClientRect();
+      arrasto = { x: ev.clientX, y: ev.clientY, r: innerWidth - b.right, b: innerHeight - b.bottom };
+    });
+    addEventListener('pointermove', ev => {
+      if (!arrasto || (!arrastou && Math.hypot(ev.clientX - arrasto.x, ev.clientY - arrasto.y) < 6)) return;
+      arrastou = true;
+      const b = host.getBoundingClientRect();
+      arrasto.lugar = [Math.max(4, Math.min(arrasto.r + arrasto.x - ev.clientX, innerWidth - b.width - 4)), Math.max(4, Math.min(arrasto.b + arrasto.y - ev.clientY, innerHeight - b.height - 4))];
+      host.style.right = arrasto.lugar[0] + 'px'; host.style.bottom = arrasto.lugar[1] + 'px';
+    }, true);
+    const soltar = () => { if (arrasto && arrasto.lugar) GM_setValue('lugar', arrasto.lugar); arrasto = null; };
+    addEventListener('pointerup', soltar, true);
+    addEventListener('pointercancel', soltar, true);
+    // Soltar depois de arrastar não conta como clique
+    cx.addEventListener('click', ev => { if (arrastou) { ev.stopImmediatePropagation(); arrastou = false; } }, true);
+    addEventListener('resize', posicionar);
+    new MutationObserver(posicionar).observe(cx, { childList: true });
+
     // O site troca de questão sem recarregar a página: observa e mostra o popup só na questão errada
     function lerAtual() {
       if (NO_TEC) return lerTec();
-      const alvo = cartaoErrado();
+      const alvo = cartaoRespondido();
       return alvo && resumoDe(alvo);
     }
+    /* Onde o 📌 fica: no TEC e no Quest, sempre; no Flux (agenda, metas…), só com uma questão na tela.
+       Quadros pequenos dentro da página (anúncio, chat) ficam sem. */
+    const mostrarSempre = NO_TEC || /organizaquest/.test(location.hostname);
+    const cabe = window === window.top || innerWidth >= 400;
     function conferir() {
       const q = lerAtual();
-      const chave = q ? q.chave || `${q.codigo}|${texto(q.enunciado).slice(0, 80)}` : null;
-      if (chave !== atual) { salvarRegra(); atual = chave; item = null; erro = ''; if (q) { fechadas.delete(chave); desenhar(q); } }
-      host.style.display = q && !fechadas.has(chave) ? 'block' : 'none';
+      const chave = q ? `${q.acertou ? 'ok' : 'x'}|${q.chave || `${q.codigo}|${texto(q.enunciado).slice(0, 80)}`}` : null;
+      if (chave !== atual) { salvarRegra(); atual = chave; item = null; erro = ''; aberto = false; if (q) fechadas.delete(chave); desenhar(q); }
+      host.style.display = cabe && (q || mostrarSempre || alternativasDe(document).some(b => b.offsetParent)) ? 'block' : 'none';
     }
     let espera = null;
     new MutationObserver(() => { if (!espera) espera = setTimeout(() => { espera = null; conferir(); }, 250); })
@@ -394,6 +464,8 @@
       addEventListener('scroll', () => { if (!espera) espera = setTimeout(() => { espera = null; conferir(); }, 250); }, { passive: true, capture: true });
       GM_registerMenuCommand('Copiar diagnóstico da questão (TEC)', copiarDiagnostico);
     }
+    desenhar(null);
     conferir();
+    posicionar();
   }
 })();

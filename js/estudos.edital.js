@@ -36,7 +36,7 @@
   const plano = () => window.estPlano || {};
   const hojeStr = () => dataLocal();
   const comPlano = () => plano().planejamento !== false;   // sem o plano semanal, metas e revisões somem daqui
-  const errosDe = tId => (window.estErros ? window.estErros.todos().filter(x => x.topico_id === tId && x.motivo !== 'gabarito') : []);
+  const errosDe = tId => (window.estErros ? window.estErros.todos().filter(x => x.topico_id === tId && x.motivo !== 'gabarito' && !window.estErros.acerto(x)) : []);
 
   function diasAte(data) {
     const [a, m, d] = data.split('-').map(Number);

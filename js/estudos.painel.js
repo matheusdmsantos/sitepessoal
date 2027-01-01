@@ -4,7 +4,7 @@
  * revisto e das regras aprendidas. O Início diz o que fazer hoje; o Desempenho mostra os
  * principais erros. Nada é gravado aqui: tudo é recalculado da tabela erros.
  *
- * "Gabarito discutível" fica fora de todas as contas: não é erro de quem estuda.
+ * "Gabarito discutível" e acerto no chute (estErros.acerto) ficam fora das contas: não são erros.
  * calcular() é pura (testes em ferramentas/testes/motor.html); a tela usa window.estErros.
  */
 (function () {
@@ -70,7 +70,7 @@
   let periodo = '', disc = '';
   const E = () => window.estErros;
   const edital = () => (typeof editaisData !== 'undefined' ? editaisData : []).find(e => e.id === currentEditalId);
-  const itens = () => E().doEdital().map(er => ({
+  const itens = () => E().doEdital().filter(er => !E().acerto(er)).map(er => ({
     er, dia: er.criado_em ? dataLocal(new Date(er.criado_em)) : '', disc: E().nomeDisc(er), chave: E().chavePonto(er), nome: semNumero(E().nomePonto(er)),
     motivo: er.motivo || null, regra: er.regra || '', revisoes: er.revisoes || 0, acertos: er.acertos || 0, dominado: !!er.dominado_em
   }));
@@ -122,8 +122,8 @@
       </article>`;
     el.innerHTML = `
       <div class="est-pn-tarefas">
-        ${tarefa(!fds || !semana ? 'principal' : '', hoje, 'Revisar hoje', hoje ? 'Questões que você errou e precisam voltar hoje.' : 'Nenhum erro para revisar hoje.', 'revisar', '▶ Começar')}
-        ${tarefa(fds ? 'principal' : '', semana, 'Refazer os da semana', semana ? 'Erros dos últimos 7 dias, para refazer no fim de semana.' : 'Nenhum erro nos últimos 7 dias.', 'semana', '↻ Refazer')}
+        ${tarefa(!fds || !semana ? 'principal' : '', hoje, 'Revisar hoje', hoje ? 'Questões do caderno que precisam voltar hoje.' : 'Nada para revisar hoje.', 'revisar', '▶ Começar')}
+        ${tarefa(fds ? 'principal' : '', semana, 'Refazer os da semana', semana ? 'Questões gravadas nos últimos 7 dias, para refazer no fim de semana.' : 'Nada gravado nos últimos 7 dias.', 'semana', '↻ Refazer')}
         ${tarefa('', completar, 'Completar', completar ? 'Erros sem motivo ou sem tópico no edital.' : 'Todos os erros têm motivo e tópico.', 'completar', '✏️ Completar')}
       </div>
       ${htmlFaltam()}
@@ -205,6 +205,12 @@
     return `Seu maior ponto de atenção é <b>${esc(g.nome)}</b>, com ${pl(g.n, 'erro', 'erros')}${m && mm > g.n / 2 ? `, na maioria por “${esc(m.nome.toLowerCase())}”` : ''}.`;
   }
 
+  // Acertos sem certeza: entram nas revisões, não nas contas de erro
+  function htmlSorte() {
+    const n = E().doEdital().filter(E().acerto).length;
+    return n ? `<p class="est-plano-sub">🎲 Além dos erros, você guardou ${pl(n, 'questão que acertou', 'questões que acertou')} sem ter certeza. <button type="button" class="est-plano-btn sutil" data-pn="sorte">Ver ›</button></p>` : '';
+  }
+
   function renderDesempenho() {
     const el = $('est-plano-desempenho');
     if (!el || !E()) return;
@@ -213,7 +219,7 @@
     const todos = itens(), e = edital();
     if (disc && !todos.some(x => norm(x.disc) === norm(disc))) disc = '';
     const topo = `<div class="est-plano-topo"><div><h2 class="est-plano-titulo">📈 Desempenho</h2><span class="est-plano-sub">${e ? esc(e.titulo) + ' · ' : ''}o que o seu Caderno de Erros mostra</span></div></div>`;
-    if (!todos.length) { el.innerHTML = topo + semErros(); return; }
+    if (!todos.length) { el.innerHTML = topo + semErros() + htmlSorte(); return; }
     const c = calcular(todos, { periodo, disc, h: dataLocal() });
     const nomes = [...new Map(todos.map(x => [norm(x.disc), x.disc])).values()].sort((a, b) => a.localeCompare(b));
     const dif = c.anterior === null ? null : c.total - c.anterior;
@@ -229,6 +235,7 @@
         <div class="est-pn-heroi"><strong>${c.total}</strong><span>${c.total === 1 ? 'erro registrado' : 'erros registrados'}${dif === null ? '' : `<small>${!c.anterior ? `sem erros nos ${periodo} dias antes` : dif > 0 ? `▲ ${dif} a mais que nos ${periodo} dias antes` : dif < 0 ? `▼ ${-dif} a menos que nos ${periodo} dias antes` : `igual aos ${periodo} dias antes`}</small>`}</span></div>
         <p>${frase(c)}</p>
       </div>
+      ${htmlSorte()}
       <div class="est-plano-kpis est-pn-kpis">
         ${kpi('Dominados', c.dominados, `${c.total ? Math.round(c.dominados / c.total * 100) : 0}% dos erros`)}
         ${kpi('Acerto nas revisões', c.acertoRevisao === null ? '—' : c.acertoRevisao + '%', c.revisoes ? pl(c.revisoes, 'revisão feita', 'revisões feitas') : 'nenhuma revisão ainda')}
@@ -262,6 +269,7 @@
       case 'desempenho': navigateTo('desempenho'); break;
       case 'assunto': E().verFiltro({ ponto: v }); break;
       case 'motivo': E().verFiltro({ motivo: v }); break;
+      case 'sorte': E().verFiltro({ motivo: 'acertos' }); break;
       case 'resumo': { const r = E().acharTopico(v); if (r) window.estSessao.abrirResumo(r.d.nome, r.t.nome); break; }
       case 'periodo': periodo = v; renderDesempenho(); break;
       case 'disc': disc = norm(disc) === norm(v) ? '' : v; renderDesempenho(); break;

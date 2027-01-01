@@ -2613,7 +2613,7 @@
       e.disciplinas.forEach(d => { itensEdital[d.id] = itensDoEditalDeOrigem(e, d.nome); });
       window.estStats.render(box, {
         edital: e, plano, motorPdfs, materiais, blocos: motorBlocos.filter(b => b.edital_id === e.id || motorPdfs.some(p => p.id === b.material_id)),
-        erros: window.estErros ? window.estErros.todos().filter(x => x.edital_id === e.id) : [], subtopicos: subs, itensEdital,
+        erros: window.estErros ? window.estErros.todos().filter(x => x.edital_id === e.id && !window.estErros.acerto(x)) : [], subtopicos: subs, itensEdital,
         metas: metas.filter(m => m.edital_id === e.id), sessoes: studyData.filter(s => s.editalId === e.id), hoje: hoje(), semanaAtual: atual,
         dataProva: motorDataProva(plano), minutosSemana: Math.round(Number(plano.horas_semana) * 60)
       });

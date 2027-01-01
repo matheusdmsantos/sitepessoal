@@ -197,7 +197,13 @@
   }
 
   // Falta o motivo ou o tópico (ex.: gravado com um clique no OrganizaQuest)
-  const incompleto = er => !er.dominado_em && (!er.motivo || !er.topico_id || !acharTopico(er.topico_id));
+  /* Acertou sem ter certeza (chute, dúvida): a resposta gravada é o próprio gabarito. Entra nas revisões,
+     mas não conta como erro; se errar numa revisão, passa a contar. */
+  const acertou = er => !!er.resposta && er.resposta === er.gabarito;
+  const acerto = er => acertou(er) && (er.revisoes || 0) <= (er.acertos || 0);
+  const ROTULO_ACERTO = { chute: '🎲 Acertei no chute', duvida: '🤔 Acertei na dúvida' };
+
+  const incompleto = er => !er.dominado_em && ((!er.motivo && !acerto(er)) || !er.topico_id || !acharTopico(er.topico_id));
 
   const pendentes = lista => lista.filter(er => situacao(er) === 'hoje')
     .sort((a, b) => (a.proxima || '').localeCompare(b.proxima || ''));
@@ -619,13 +625,13 @@
         <button type="button" class="est-plano-btn sutil" data-acao="pular">Pular</button>
       </div>` : `
       <div class="est-erro-resultado ${certo ? 'bom' : 'ruim'}" role="status">
-        <strong>${certo ? '✓ Acertou!' : '✗ Errou de novo.'}</strong>
+        <strong>${certo ? '✓ Acertou!' : acertou(er) ? '✗ Errou desta vez.' : '✗ Errou de novo.'}</strong>
         <span>${er.dominado_em ? 'Questão dominada: sai das revisões.' : `${modoMotor() ? `${passoTexto(er)}. ` : ''}Volta em ${fmtData(er.proxima)}.`}</span>
       </div>
       ${er._releitura ? `<p class="est-erro-regra"><span>Releitura</span>Errou de novo um erro de conteúdo: releia ${esc(nomeSub(er) || nomeTopico(er) || 'o assunto')}${paginasDoSub(er)} antes da próxima revisão.</p>` : ''}
       <dl class="est-erro-detalhes">
         <div><dt>Gabarito</dt><dd>${esc(rotuloOpcao(er.tipo, er.gabarito))}</dd></div>
-        <div><dt>Quando errou</dt><dd>${esc(rotuloOpcao(er.tipo, er.resposta))}</dd></div>
+        <div><dt>${acertou(er) ? 'Na primeira vez' : 'Quando errou'}</dt><dd>${esc(rotuloOpcao(er.tipo, er.resposta))}</dd></div>
         ${m ? `<div><dt>Motivo</dt><dd>${m.icone} ${esc(m.nome)}</dd></div>` : ''}
       </dl>
       ${er.regra ? `<p class="est-erro-regra"><span>Regra</span>${esc(er.regra)}</p>` : ''}
@@ -682,7 +688,7 @@
       (!filtro.pdf || er.material_id === filtro.pdf) &&
       (!filtro.sub || er.subtopico_id === filtro.sub) &&
       (!filtro.ponto || chavePonto(er) === filtro.ponto) &&
-      (!filtro.motivo || er.motivo === filtro.motivo) &&
+      (!filtro.motivo || (filtro.motivo === 'acertos' ? acertou(er) : er.motivo === filtro.motivo)) &&
       (!filtro.situacao || (filtro.situacao === 'aberto' ? !er.dominado_em : filtro.situacao === 'completar' ? incompleto(er) : situacao(er) === filtro.situacao)) &&
       (!busca || `${textoDe(er.enunciado)} ${er.regra || ''} ${er.tec_id || ''} ${nomeTopico(er)}`.toLowerCase().includes(busca)));
   }
@@ -699,7 +705,7 @@
     const corte = somarDias(h, -DIAS_PONTOS), antes = somarDias(h, -2 * DIAS_PONTOS);
     const dia = er => (er.criado_em ? dataLocal(new Date(er.criado_em)) : '');
     const grupos = new Map();
-    lista.filter(er => er.motivo !== 'gabarito').forEach(er => {
+    lista.filter(er => er.motivo !== 'gabarito' && !acerto(er)).forEach(er => {
       const k = chavePonto(er), d = dia(er);
       if (!grupos.has(k)) grupos.set(k, { k, itens: [], n: 0, recentes: 0, anteriores: 0, reerros: 0, dominados: 0, motivos: {} });
       const g = grupos.get(k);
@@ -734,8 +740,9 @@
             <span class="est-erro-topico">${esc((modoMotor() && nomePdf(er)) || nomeTopico(er) || 'Sem tópico')}${nomeSub(er) ? ` <span class="est-erro-sub">› ${esc(nomeSub(er))}</span>` : ''}</span>
           </div>
           <div class="est-erro-selos">
-            ${incompleto(er) ? `<button type="button" class="est-erro-selo completar" data-acao="editar" data-id="${esc(er.id)}" title="Falta ${[!er.motivo && 'o motivo', (!er.topico_id || !acharTopico(er.topico_id)) && 'o tópico'].filter(Boolean).join(' e ')}: clique para completar">✏️ Completar</button>` : ''}
+            ${incompleto(er) ? `<button type="button" class="est-erro-selo completar" data-acao="editar" data-id="${esc(er.id)}" title="Falta ${[!er.motivo && !acerto(er) && 'o motivo', (!er.topico_id || !acharTopico(er.topico_id)) && 'o tópico'].filter(Boolean).join(' e ')}: clique para completar">✏️ Completar</button>` : ''}
             ${fora(er) ? '<span class="est-erro-selo fora" title="Assunto de um edital desativado que não está no edital ativo">Fora do edital</span>' : ''}
+            ${acertou(er) ? `<span class="est-erro-selo motivo" title="Você acertou, mas quis rever. Só conta como erro se errar na revisão">${ROTULO_ACERTO[er.confianca] || '📌 Acertei, para rever'}</span>` : ''}
             ${m ? `<span class="est-erro-selo motivo" title="${esc(m.nome)}">${m.icone} ${esc(m.nome)}</span>` : ''}
             ${selo}
           </div>
@@ -834,6 +841,7 @@
         <select class="est-form-select" data-filtro="motivo" aria-label="Motivo">
           <option value="">Todos os motivos</option>
           ${MOTIVOS.map(m => `<option value="${m.id}" ${filtro.motivo === m.id ? 'selected' : ''}>${m.icone} ${esc(m.nome)}</option>`).join('')}
+          <option value="acertos" ${filtro.motivo === 'acertos' ? 'selected' : ''}>🎲 Acertei, mas quero rever</option>
         </select>
         <select class="est-form-select" data-filtro="situacao" aria-label="Situação">
           <option value="">Todas as situações</option>
@@ -889,7 +897,7 @@
       <section class="est-ed-ficha-bloco">
         <h3>Caderno de erros</h3>
         ${lista.length
-          ? `<p class="est-ed-ficha-resumo">${lista.length} quest${lista.length === 1 ? 'ão' : 'ões'} errada${lista.length === 1 ? '' : 's'}${hojeN ? ` · <strong>${hojeN} para revisar hoje</strong>` : ''}${dom ? ` · ${dom} dominada${dom === 1 ? '' : 's'}` : ''}</p>`
+          ? `<p class="est-ed-ficha-resumo">${lista.length} quest${lista.length === 1 ? 'ão' : 'ões'} no caderno${hojeN ? ` · <strong>${hojeN} para revisar hoje</strong>` : ''}${dom ? ` · ${dom} dominada${dom === 1 ? '' : 's'}` : ''}</p>`
           : '<p class="est-ed-ficha-vazio">Nenhum erro registrado neste tópico.</p>'}
         <div class="est-ed-ficha-linha">
           <button type="button" class="est-plano-btn" onclick="estErros.novo(${arg})">＋ Registrar erro</button>
@@ -1150,6 +1158,7 @@
     const opcao = v => (OPCOES[tipo].some(o => o[0] === v) ? v : null);
     const gabarito = opcao(it.gabarito), codigo = txt(it.codigo, 40), h = hoje();
     const quando = isNaN(new Date(it.em)) ? new Date() : new Date(it.em);
+    const naSorte = !!it.acerto && it.resposta === it.gabarito, conf = ['chute', 'duvida'].includes(it.confianca) ? it.confianca : null;
     const mot = motivo(it.motivo) ? it.motivo : null, regra = txt(it.regra, 1000);
     if (!gabarito) return false;
     const nome = [txt(it.disciplina, 200), txt(it.assunto, 300)].filter(Boolean).join(' - ');
@@ -1164,12 +1173,20 @@
         enunciado: sanitizar(it.enunciado), comentario: null, origem: doTec ? null : 'organizaquest', atividade_id: null,
         disciplina_nome: txt(it.disciplina, 200) || null, topico_nome: txt(it.assunto, 300) || null };
       aplicarDestino(er, destinoDe(nome));
-      if (modoMotor()) er.confianca = null;
+      if (naSorte) er.confianca = conf;
+      else if (modoMotor()) er.confianca = null;
+    } else if (naSorte && er.id !== it.id) {
+      // Já está no caderno e agora acertou sem certeza: não conta como revisão certa, só volta logo
+      const amanha = somarDias(h, INTERVALOS[0]);
+      er.dominado_em = null;
+      er.etapa = Math.min(er.etapa || 0, INTERVALOS.length - 1);
+      if (er.motivo !== 'gabarito' && (!er.proxima || er.proxima > amanha)) er.proxima = amanha;
     } else if (er.id !== it.id && dataLocal(quando) > [er.ultima_revisao || '', er.criado_em ? dataLocal(new Date(er.criado_em)) : ''].sort()[1]) {
       // A mesma questão, errada de novo em outro dia: conta como revisão errada
       er.resposta = opcao(it.resposta);
       aplicarResposta(er, er.resposta === er.gabarito ? null : er.resposta);
     }
+    if (naSorte && er.id === it.id) er.confianca = conf;
     if (mot || er.id === it.id) er.motivo = mot;
     if (regra) er.regra = regra;
     if (modoMotor() && (novoErro || antes.motivo !== er.motivo) && !er.revisoes) {
@@ -1182,7 +1199,7 @@
     }
     if (nome) try { localStorage.setItem(NOMES_ORIGEM, JSON.stringify({ ...lerNomes(), [er.id]: nome })); } catch { /* só conveniência */ }
     renderTudo();
-    if (novoErro) toast(`Erro do ${doTec ? 'TEC' : 'OrganizaQuest'} gravado: ${nomeSub(er) || nomeTopico(er) || nomeDisc(er)}.`);
+    if (novoErro) toast(`${naSorte ? 'Questão para rever' : 'Erro'} do ${doTec ? 'TEC' : 'OrganizaQuest'} gravad${naSorte ? 'a' : 'o'}: ${nomeSub(er) || nomeTopico(er) || nomeDisc(er)}.`);
     return true;
   }
 
@@ -1192,7 +1209,7 @@
     if (ev.source !== window || ev.origin !== location.origin || !ev.data) return;
     if (ev.data.tipo === 'organiza-erro-oi') avisarPronto();
     // 'erro-externo' = outros sites (TEC). Tipo próprio: um painel antigo ignora, e a questão espera na fila
-    if (ev.data.tipo === 'organiza-erro' || ev.data.tipo === 'erro-externo') {
+    if (ev.data.tipo === 'organiza-erro' || ev.data.tipo === 'erro-externo' || ev.data.tipo === 'questao-rever') {
       const it = ev.data.item;
       entrega = entrega.then(() => receber(it)).then(ok => { if (ok) window.postMessage({ tipo: 'organiza-erro-ok', id: it.id, rev: it.rev }, location.origin); })
         .catch(e => console.error('Erro do OrganizaQuest não gravado:', e));
@@ -1224,6 +1241,6 @@
   window.estErros = { novo, editar, revisar, revisarTopico, verTopico, blocoFicha, render, copiarPara, temErro, vencidosHoje, modoMotor, atualizarRegra,
     todos: () => erros, mudarAssunto, pontos, lerRespostas,
     // Para o Início e o Desempenho (estudos.painel.js)
-    pronto: () => carregado, motivos: MOTIVOS, doEdital, pendentes, daSemana, incompleto, nomeDisc, nomePonto, chavePonto, acharTopico, verFiltro,
+    pronto: () => carregado, motivos: MOTIVOS, doEdital, pendentes, daSemana, incompleto, nomeDisc, nomePonto, chavePonto, acharTopico, verFiltro, acerto,
     faltamNoEdital, adicionarAoEdital };
 })();
