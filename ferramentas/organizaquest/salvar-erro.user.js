@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OrganizaQuest – Gravar erro no meu painel
 // @namespace    matheusmirandaeng.com.br
-// @version      1.2.0
+// @version      1.2.1
 // @description  Errou uma questão no OrganizaQuest, no Flux ou no TEC Concursos? Ou acertou no chute? Um clique grava enunciado, alternativas, gabarito e sua resposta no Caderno de Erros.
 // @match        https://www.organizaquest.com.br/*
 // @match        https://organizaquest.com.br/*
@@ -206,7 +206,7 @@
 
     // Esqueleto da tela (marcas, classes e o começo de cada texto) para ajustar a leitura
     function diagnostico() {
-      const linhas = [`TEC ${location.pathname.replace(/\d{4,}/g, 'N')} v1.2.0`];
+      const linhas = [`TEC ${location.pathname.replace(/\d{4,}/g, 'N')} v1.2.1`];
       const q = lerTec();
       const base = (q && q.raiz) || document.querySelector(ENUNCIADO)?.parentElement?.parentElement || document.body;
       const andar = (el, n) => {
@@ -268,7 +268,7 @@
     /* ---------- Popup ---------- */
     const host = document.createElement('div');
     host.id = 'mm-gravar-erro';
-    host.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;display:none';
+    host.style.cssText = 'position:fixed;right:16px;bottom:96px;z-index:2147483647;display:none';
     const sh = host.attachShadow({ mode: 'open' });
     sh.innerHTML = `<style>
       * { box-sizing: border-box; font-family: system-ui, sans-serif; }
@@ -318,7 +318,7 @@
       cx.classList.add('solto');
       cx.innerHTML = q && q.acertou && !fechadas.has(atual)
         ? `<div class="pilula"><button class="chute" data-a="gravar">🎲 Acertei no chute</button><button class="bola" data-a="fechar" aria-label="Recolher" title="Recolher">✕</button></div>`
-        : '<button class="bola" data-a="abrir" aria-label="Gravar questão para revisar" title="Gravar questão para revisar (arraste para mover)">📌</button>';
+        : '<button class="bola" data-a="abrir" aria-label="Gravar questão para revisar" title="Gravar questão para revisar (arraste para mover) · versão 1.2.1">📌</button>';
     }
 
     function desenhar(q) {
@@ -410,7 +410,7 @@
 
     /* Arrastar pelo botão ou pelo topo; o lugar fica guardado (distância do canto de baixo, à direita) */
     function posicionar() {
-      const [x, y] = GM_getValue('lugar', [16, 16]);
+      const [x, y] = GM_getValue('lugar', [16, 96]);   // acima da barra de baixo do Flux, para não cobrir "Próxima"
       host.style.right = Math.max(4, Math.min(x, innerWidth - 60)) + 'px';
       host.style.bottom = Math.max(4, Math.min(y, innerHeight - 60)) + 'px';
       host.style.left = host.style.top = '';
@@ -447,15 +447,13 @@
       const alvo = cartaoRespondido();
       return alvo && resumoDe(alvo);
     }
-    /* Onde o 📌 fica: no TEC e no Quest, sempre; no Flux (agenda, metas…), só com uma questão na tela.
-       Quadros pequenos dentro da página (anúncio, chat) ficam sem. */
-    const mostrarSempre = NO_TEC || /organizaquest/.test(location.hostname);
+    // O 📌 fica sempre na tela; só os quadros pequenos dentro da página (anúncio, chat) ficam sem
     const cabe = window === window.top || innerWidth >= 400;
     function conferir() {
       const q = lerAtual();
       const chave = q ? `${q.acertou ? 'ok' : 'x'}|${q.chave || `${q.codigo}|${texto(q.enunciado).slice(0, 80)}`}` : null;
       if (chave !== atual) { salvarRegra(); atual = chave; item = null; erro = ''; aberto = false; if (q) fechadas.delete(chave); desenhar(q); }
-      host.style.display = cabe && (q || mostrarSempre || alternativasDe(document).some(b => b.offsetParent)) ? 'block' : 'none';
+      host.style.display = cabe ? 'block' : 'none';
     }
     let espera = null;
     new MutationObserver(() => { if (!espera) espera = setTimeout(() => { espera = null; conferir(); }, 250); })
